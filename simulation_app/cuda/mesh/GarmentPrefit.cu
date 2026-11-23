@@ -1,5 +1,5 @@
-#include "GarmentPrefit.h"
 #include "gpu/pd/PdCharacterGpuState.h"
+#include "mesh/GarmentPrefit.h"
 #include "simulation/SimulationParams.h"
 #include "simulation/bvh/Bvh.h"
 #include "utils/CudaUtils.h"

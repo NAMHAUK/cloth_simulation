@@ -1,7 +1,7 @@
-#include "PdRhs.h"
 #include "gpu/pd/ConstraintTypes.h"
 #include "gpu/pd/PdClothGpuState.h"
 #include "gpu/pd/PdConstraints.h"
+#include "pd/PdRhs.h"
 #include "utils/CudaUtils.h"
 
 #include <cuda_runtime.h>

@@ -1,5 +1,5 @@
-#include "ClothMass.h"
 #include "asset/AssetDataTypes.h"
+#include "mesh/ClothMass.h"
 #include "utils/CudaUtils.h"
 
 #include <cuda_runtime.h>

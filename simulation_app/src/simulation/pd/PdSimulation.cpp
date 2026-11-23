@@ -1,9 +1,9 @@
 #include "simulation/pd/PdSimulation.h"
-#include "BvhBounds.h"
-#include "CharacterMotion.h"
-#include "GarmentPrefit.h"
-#include "MeshNormals.h"
+#include "collision/BvhBounds.h"
 #include "gpu/common/SceneGpuState.h"
+#include "mesh/CharacterMotion.h"
+#include "mesh/GarmentPrefit.h"
+#include "mesh/MeshNormals.h"
 #include "simulation/SceneState.h"
 
 #include <algorithm>

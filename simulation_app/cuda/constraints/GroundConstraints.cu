@@ -1,4 +1,4 @@
-#include "GroundConstraints.h"
+#include "constraints/GroundConstraints.h"
 #include "gpu/pd/PdConstraints.h"
 #include "simulation/SimulationParams.h"
 #include "utils/CudaUtils.h"

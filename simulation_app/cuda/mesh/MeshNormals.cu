@@ -1,6 +1,6 @@
-#include "MeshNormals.h"
 #include "asset/AssetDataTypes.h"
 #include "gpu/pd/CudaMeshResources.h"
+#include "mesh/MeshNormals.h"
 #include "utils/CudaUtils.h"
 
 #include <cstdint>

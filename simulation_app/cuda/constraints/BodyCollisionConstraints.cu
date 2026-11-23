@@ -1,4 +1,4 @@
-#include "BodyCollisionConstraints.h"
+#include "constraints/BodyCollisionConstraints.h"
 #include "gpu/pd/PdConstraints.h"
 #include "utils/CudaUtils.h"
 

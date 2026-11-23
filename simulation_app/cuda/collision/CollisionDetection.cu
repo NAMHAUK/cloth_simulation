@@ -1,5 +1,5 @@
-#include "BodyCollisionConstraints.h"
-#include "CollisionDetection.h"
+#include "collision/CollisionDetection.h"
+#include "constraints/BodyCollisionConstraints.h"
 #include "gpu/pd/PdGpuState.h"
 #include "simulation/bvh/Bvh.h"
 #include "utils/CudaUtils.h"

@@ -19,36 +19,36 @@ find_package(glm CONFIG REQUIRED)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 
 add_executable(simulation_app
-    cuda/AttachmentConstraints.cu
-    cuda/AttachmentConstraints.h
-    cuda/BendingConstraints.cu
-    cuda/BendingConstraints.h
-    cuda/BodyCollisionConstraints.cu
-    cuda/BodyCollisionConstraints.h
-    cuda/BvhBounds.cu
-    cuda/BvhBounds.h
-    cuda/CharacterMotion.cu
-    cuda/CharacterMotion.h
-    cuda/ClothIntegration.cu
-    cuda/ClothIntegration.h
-    cuda/ClothMass.cu
-    cuda/ClothMass.h
-    cuda/CollisionDetection.cu
-    cuda/CollisionDetection.h
-    cuda/GroundConstraints.cu
-    cuda/GroundConstraints.h
-    cuda/GarmentPrefit.cu
-    cuda/GarmentPrefit.h
-    cuda/MeshNormals.cu
-    cuda/MeshNormals.h
-    cuda/PdGlobalSolve.cu
-    cuda/PdGlobalSolve.h
-    cuda/PdRhs.cu
-    cuda/PdRhs.h
-    cuda/PdSystemMatrix.cu
-    cuda/PdSystemMatrix.h
-    cuda/StretchConstraints.cu
-    cuda/StretchConstraints.h
+    cuda/collision/BvhBounds.cu
+    cuda/collision/BvhBounds.h
+    cuda/collision/CollisionDetection.cu
+    cuda/collision/CollisionDetection.h
+    cuda/constraints/AttachmentConstraints.cu
+    cuda/constraints/AttachmentConstraints.h
+    cuda/constraints/BendingConstraints.cu
+    cuda/constraints/BendingConstraints.h
+    cuda/constraints/BodyCollisionConstraints.cu
+    cuda/constraints/BodyCollisionConstraints.h
+    cuda/constraints/GroundConstraints.cu
+    cuda/constraints/GroundConstraints.h
+    cuda/constraints/StretchConstraints.cu
+    cuda/constraints/StretchConstraints.h
+    cuda/mesh/CharacterMotion.cu
+    cuda/mesh/CharacterMotion.h
+    cuda/mesh/ClothIntegration.cu
+    cuda/mesh/ClothIntegration.h
+    cuda/mesh/ClothMass.cu
+    cuda/mesh/ClothMass.h
+    cuda/mesh/GarmentPrefit.cu
+    cuda/mesh/GarmentPrefit.h
+    cuda/mesh/MeshNormals.cu
+    cuda/mesh/MeshNormals.h
+    cuda/pd/PdGlobalSolve.cu
+    cuda/pd/PdGlobalSolve.h
+    cuda/pd/PdRhs.cu
+    cuda/pd/PdRhs.h
+    cuda/pd/PdSystemMatrix.cu
+    cuda/pd/PdSystemMatrix.h
     src/app/main.cpp
     src/asset/AssetConverter.cpp
     src/asset/AssetConverter.h
@@ -234,7 +234,7 @@ target_include_directories(garment_converter PRIVATE
 )
 
 if(MSVC)
-    set_source_files_properties(cuda/ClothMass.cu cuda/CollisionDetection.cu cuda/PdRhs.cu cuda/PdSystemMatrix.cu cuda/StretchConstraints.cu cuda/BendingConstraints.cu cuda/AttachmentConstraints.cu cuda/GroundConstraints.cu cuda/BodyCollisionConstraints.cu cuda/GarmentPrefit.cu PROPERTIES
+    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionDetection.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
         COMPILE_OPTIONS "-Xcompiler=/Zc:preprocessor;-Xcompiler=/Zc:__cplusplus;-Xcompiler=/permissive-"
     )
     target_compile_options(simulation_app PRIVATE
