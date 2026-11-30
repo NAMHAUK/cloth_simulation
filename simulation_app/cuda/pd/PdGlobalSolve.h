@@ -1,9 +1,23 @@
 #pragma once
 
-#include <cstdint>
+#include "utils/CudaUtils.h"
 
 #include <vector_types.h>
 
-struct CudssSystem;
+class PdGpuState;
 
-void solve_global(const CudssSystem& matrix, float* rhs, float4* positions, std::uint32_t vertex_count);
+struct JacobiBuffers
+{
+    float4* positions = nullptr;
+    float* residual_squared = nullptr;
+
+    void release_buffers()
+    {
+        CUDA_CHECK(cudaFree(positions));
+        CUDA_CHECK(cudaFree(residual_squared));
+
+        *this = {};
+    }
+};
+
+void solve_global(PdGpuState& state, float4* positions);

@@ -20,3 +20,11 @@ inline void check_cuda_errors(cudaError_t result, const char* call, const char* 
 }
 
 #define CUDA_CHECK(call) check_cuda_errors((call), #call, __FILE__, __LINE__)
+
+inline float read_gpu_scalar(const float* gpu_value)
+{
+    float value;
+    CUDA_CHECK(cudaMemcpy(&value, gpu_value, sizeof(value), cudaMemcpyDeviceToHost));
+
+    return value;
+}

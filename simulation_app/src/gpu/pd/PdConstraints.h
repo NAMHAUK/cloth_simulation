@@ -58,7 +58,10 @@ struct ConstraintSet final
         capacity = 0;
     }
 
-    std::uint32_t matrix_entry_count() const { return count * Constraint::vertex_count * Constraint::vertex_count; }
+    std::uint32_t off_diagonal_entry_count() const
+    {
+        return count * Constraint::vertex_count * (Constraint::vertex_count - 1);
+    }
 
     Constraint* buffer = nullptr;
     std::uint32_t count = 0;

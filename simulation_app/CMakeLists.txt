@@ -12,7 +12,6 @@ set(CMAKE_CUDA_RUNTIME_LIBRARY Static)
 set(CMAKE_AUTOMOC ON)
 
 find_package(CUDAToolkit REQUIRED)
-find_package(cudss 1.0 CONFIG REQUIRED HINTS "${CMAKE_CURRENT_SOURCE_DIR}/../envs/cudss")
 find_package(Qt6 CONFIG REQUIRED COMPONENTS Widgets OpenGLWidgets OpenGL Concurrent Svg)
 find_package(glm CONFIG REQUIRED)
 
@@ -129,7 +128,6 @@ add_executable(simulation_app
     src/utils/QtUtils.h
     src/utils/BufferUtils.h
     src/utils/CudaUtils.h
-    src/utils/CudssUtils.h
     src/utils/FileUtils.h
     src/utils/NumericUtils.h
     src/utils/ShaderUtils.cpp
@@ -234,7 +232,7 @@ target_include_directories(garment_converter PRIVATE
 )
 
 if(MSVC)
-    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionDetection.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
+    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionDetection.cu cuda/pd/PdGlobalSolve.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
         COMPILE_OPTIONS "-Xcompiler=/Zc:preprocessor;-Xcompiler=/Zc:__cplusplus;-Xcompiler=/permissive-"
     )
     target_compile_options(simulation_app PRIVATE
@@ -254,7 +252,6 @@ target_compile_definitions(simulation_app PRIVATE
 
 target_link_libraries(simulation_app PRIVATE
     CUDA::cudart_static
-    cudss
     Qt6::Widgets
     Qt6::OpenGLWidgets
     Qt6::OpenGL
@@ -274,9 +271,6 @@ if(WIN32)
     find_program(WINDEPLOYQT_EXECUTABLE windeployqt HINTS "${QT_BIN_DIR}" REQUIRED)
 
     add_custom_command(TARGET simulation_app POST_BUILD
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-            "$<TARGET_FILE:cudss>"
-            "$<TARGET_FILE_DIR:simulation_app>"
         COMMAND "${CMAKE_COMMAND}" -E env
             "VCINSTALLDIR=${CMAKE_GENERATOR_INSTANCE}/VC/"
             "${WINDEPLOYQT_EXECUTABLE}"

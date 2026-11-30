@@ -2,7 +2,6 @@
 #include "gpu/common/ClothGpuState.h"
 #include "pd/PdSystemMatrix.h"
 #include "utils/CudaUtils.h"
-#include "utils/CudssUtils.h"
 
 #include <cuda_runtime.h>
 
@@ -22,6 +21,10 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     constraints_.initialize(garments, cloth_state);
 
+    CUDA_CHECK(cudaMalloc(&system_matrix_.base_D, sizeof(float) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.inverse_D, sizeof(float) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(float4) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.residual_squared, sizeof(float)));
     CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
     CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
 
@@ -31,7 +34,7 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     CUDA_CHECK(cudaMalloc(&body_collision_count_buffer_, sizeof(std::uint32_t)));
 
-    update_pd_system(*this);
+    initialize_pd_system(*this);
 }
 
 // Setter
@@ -74,11 +77,6 @@ PdConstraints& PdGpuState::constraints()
     return constraints_;
 }
 
-const CudssSystem& PdGpuState::system_matrix() const
-{
-    return system_matrix_;
-}
-
 float* PdGpuState::inertia_rhs_buffer() const
 {
     return inertia_rhs_buffer_;
@@ -105,24 +103,20 @@ void PdGpuState::release_simulation_buffers()
     cloth_gpu_state_.release_simulation_buffers();
     constraints_.release_buffers();
 
-    system_matrix_.release();
-
-    CUDA_CHECK(cudaFree(system_matrix_csr_.row_offsets_ptr));
-    CUDA_CHECK(cudaFree(system_matrix_csr_.col_indices_ptr));
-    CUDA_CHECK(cudaFree(system_matrix_csr_.values_ptr));
-    system_matrix_csr_ = {};
+    system_matrix_.release_buffers();
+    jacobi_buffers_.release_buffers();
 
     CUDA_CHECK(cudaFree(inertia_rhs_buffer_));
-    inertia_rhs_buffer_ = nullptr;
-
     CUDA_CHECK(cudaFree(rhs_buffer_));
+
+    inertia_rhs_buffer_ = nullptr;
     rhs_buffer_ = nullptr;
 
     CUDA_CHECK(cudaFree(body_collision_candidates_.pairs));
     CUDA_CHECK(cudaFree(body_collision_candidates_.count));
-    body_collision_candidates_ = {};
-
     CUDA_CHECK(cudaFree(body_collision_count_buffer_));
+
+    body_collision_candidates_ = {};
     body_collision_count_buffer_ = nullptr;
 }
 

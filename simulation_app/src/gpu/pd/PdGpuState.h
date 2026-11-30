@@ -3,8 +3,8 @@
 #include "gpu/pd/PdCharacterGpuState.h"
 #include "gpu/pd/PdClothGpuState.h"
 #include "gpu/pd/PdConstraints.h"
+#include "pd/PdGlobalSolve.h"
 #include "pd/PdSystemMatrix.h"
-#include "utils/CudssUtils.h"
 
 #include <cstdint>
 #include <vector>
@@ -37,7 +37,6 @@ public:
     const PdClothGpuState& cloth_gpu_state() const;
 
     PdConstraints& constraints();
-    const CudssSystem& system_matrix() const;
     float* inertia_rhs_buffer() const;
     float* rhs_buffer() const;
     void set_rhs(const float* source);
@@ -50,7 +49,9 @@ public:
     void release();
 
 private:
+    friend void initialize_pd_system(PdGpuState& state);
     friend void update_pd_system(PdGpuState& state);
+    friend void solve_global(PdGpuState& state, float4* positions);
 
     PdCharacterGpuState character_gpu_state_;
     PdClothGpuState cloth_gpu_state_;
@@ -58,8 +59,8 @@ private:
 
     PdConstraints constraints_;
 
-    CudssSystem system_matrix_;
-    CsrMatrix system_matrix_csr_;
+    PdSystemMatrix system_matrix_;
+    JacobiBuffers jacobi_buffers_;
     float* inertia_rhs_buffer_ = nullptr;
     float* rhs_buffer_ = nullptr;
 
