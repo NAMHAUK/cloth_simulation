@@ -8,8 +8,8 @@ class PdGpuState;
 
 struct JacobiBuffers
 {
-    float4* positions = nullptr;
-    float* residual_squared = nullptr;
+    double3* positions = nullptr;
+    double* residual_squared = nullptr;
 
     void release_buffers()
     {

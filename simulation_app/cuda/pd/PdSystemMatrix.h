@@ -11,11 +11,11 @@ struct PdSystemMatrix
     // off-diagonal matrix
     std::int32_t* row_offsets_ptr = nullptr;
     std::int32_t* col_indices_ptr = nullptr;
-    float* values_ptr = nullptr;
+    double* values_ptr = nullptr;
 
     // diagonal matrix
-    float* base_D = nullptr;
-    float* inverse_D = nullptr;
+    double* base_D = nullptr;
+    double* inverse_D = nullptr;
 
     void release_buffers()
     {

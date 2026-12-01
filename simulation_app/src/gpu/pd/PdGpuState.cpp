@@ -8,7 +8,7 @@
 // Initialization
 void PdGpuState::initialize(float dt)
 {
-    inv_dt_squared_ = 1.0f / (dt * dt);
+    inv_dt_squared_ = 1.0 / (static_cast<double>(dt) * dt);
 }
 
 void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, const ClothGpuState& cloth_state)
@@ -21,12 +21,12 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     constraints_.initialize(garments, cloth_state);
 
-    CUDA_CHECK(cudaMalloc(&system_matrix_.base_D, sizeof(float) * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&system_matrix_.inverse_D, sizeof(float) * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(float4) * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.residual_squared, sizeof(float)));
-    CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.base_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.inverse_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(double3) * 2 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.residual_squared, sizeof(double)));
+    CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));
 
     resize_body_collision_candidates(cloth_gpu_state_.vertex_count() * 8);
     CUDA_CHECK(cudaMalloc(&body_collision_candidates_.count, sizeof(std::uint32_t)));
@@ -38,11 +38,11 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 }
 
 // Setter
-void PdGpuState::set_rhs(const float* source)
+void PdGpuState::set_rhs(const double* source)
 {
     CUDA_CHECK(cudaMemcpyAsync(rhs_buffer_,
                                source,
-                               sizeof(float) * 3 * cloth_gpu_state_.vertex_count(),
+                               sizeof(double) * 3 * cloth_gpu_state_.vertex_count(),
                                cudaMemcpyDeviceToDevice));
 }
 
@@ -77,12 +77,12 @@ PdConstraints& PdGpuState::constraints()
     return constraints_;
 }
 
-float* PdGpuState::inertia_rhs_buffer() const
+double* PdGpuState::inertia_rhs_buffer() const
 {
     return inertia_rhs_buffer_;
 }
 
-float* PdGpuState::rhs_buffer() const
+double* PdGpuState::rhs_buffer() const
 {
     return rhs_buffer_;
 }

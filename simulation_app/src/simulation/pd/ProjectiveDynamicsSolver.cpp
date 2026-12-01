@@ -19,7 +19,7 @@ ProjectiveDynamicsSolver::ProjectiveDynamicsSolver(PdGpuState& pd_state, const S
       gravity_(params.gravity),
       dt_(dt),
       velocity_damping_(std::pow(params.pd.velocity_damping, 1.0f / static_cast<float>(params.pd.substep_count))),
-      inv_dt_squared_(1.0f / (dt * dt)),
+      inv_dt_squared_(1.0 / dt / dt),
       iteration_count_(params.pd.iteration_count)
 {}
 

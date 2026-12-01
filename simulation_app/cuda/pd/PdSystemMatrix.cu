@@ -29,10 +29,10 @@ struct MatrixIndex
 namespace {
 constexpr std::uint32_t block_size = 256;
 
-__global__ void initialize_diagonal_kernel(float* diagonal,
+__global__ void initialize_diagonal_kernel(double* diagonal,
                                            std::uint32_t vertex_count,
                                            const float* masses,
-                                           float inv_dt_squared)
+                                           double inv_dt_squared)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index < vertex_count) {
@@ -42,8 +42,8 @@ __global__ void initialize_diagonal_kernel(float* diagonal,
 
 template <typename Constraint>
 __global__ void write_constraint_entries_kernel(MatrixIndex* indices,
-                                                float* values,
-                                                float* diagonal,
+                                                double* values,
+                                                double* diagonal,
                                                 const Constraint* constraints,
                                                 std::uint32_t constraint_count)
 {
@@ -58,9 +58,9 @@ __global__ void write_constraint_entries_kernel(MatrixIndex* indices,
     for (std::uint32_t column_a = 0; column_a < Constraint::vertex_count; ++column_a) {
         for (std::uint32_t column_b = 0; column_b < Constraint::vertex_count; ++column_b) {
             // Aᵀ·A[column_a, column_b]: A의 column_a와 column_b 내적
-            float value = 0.0f;
+            double value = 0.0;
             for (std::uint32_t row = 0; row < Constraint::matrix_row_count; ++row) {
-                value += constraint.A[row][column_a] * constraint.A[row][column_b];
+                value += static_cast<double>(constraint.A[row][column_a]) * constraint.A[row][column_b];
             }
             value *= constraint.weight;
 
@@ -77,7 +77,7 @@ __global__ void write_constraint_entries_kernel(MatrixIndex* indices,
 
 __global__ void build_csr_matrix_kernel(PdSystemMatrix matrix,
                                         const MatrixIndex* indices,
-                                        const float* values,
+                                        const double* values,
                                         std::uint32_t entry_count,
                                         std::uint32_t vertex_count)
 {
@@ -98,22 +98,22 @@ __global__ void build_csr_matrix_kernel(PdSystemMatrix matrix,
     }
 }
 
-__global__ void accumulate_contact_diagonal_kernel(float* diagonal,
+__global__ void accumulate_contact_diagonal_kernel(double* diagonal,
                                                    const BodyCollisionConstraint* constraints,
                                                    std::uint32_t constraint_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index < constraint_count) {
         const BodyCollisionConstraint& constraint = constraints[index];
-        atomicAdd(&diagonal[constraint.vertex_indices[0]], constraint.weight);
+        atomicAdd(&diagonal[constraint.vertex_indices[0]], static_cast<double>(constraint.weight));
     }
 }
 
-__global__ void invert_diagonal_kernel(float* diagonal, std::uint32_t vertex_count)
+__global__ void invert_diagonal_kernel(double* diagonal, std::uint32_t vertex_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index < vertex_count) {
-        diagonal[index] = 1.0f / diagonal[index];
+        diagonal[index] = 1.0 / diagonal[index];
     }
 }
 }
@@ -137,7 +137,7 @@ void initialize_pd_system(PdGpuState& state)
         [&](const auto& constraints) { index_count += constraints.off_diagonal_entry_count(); });
 
     thrust::device_vector<MatrixIndex> matrix_indices(index_count, thrust::no_init);
-    thrust::device_vector<float> matrix_values(index_count, thrust::no_init);
+    thrust::device_vector<double> matrix_values(index_count, thrust::no_init);
 
     std::uint32_t offset = 0;
     state.constraints().execute_each([&](const auto& constraints) {
@@ -157,7 +157,7 @@ void initialize_pd_system(PdGpuState& state)
 
     // 4. off-diagonal matrix에서 동일한 (row, col) element를 합쳐서 중복 제거
     thrust::device_vector<MatrixIndex> unique_indices(index_count, thrust::no_init);
-    thrust::device_vector<float> summed_values(index_count, thrust::no_init);
+    thrust::device_vector<double> summed_values(index_count, thrust::no_init);
 
     const auto result_end = thrust::reduce_by_key(matrix_indices.begin(),
                                                   matrix_indices.end(),
@@ -169,7 +169,7 @@ void initialize_pd_system(PdGpuState& state)
     // 5. 구한 System matrix 내부의 index와 value 값을 CSR matrix로 변환
     CUDA_CHECK(cudaMalloc(&matrix.row_offsets_ptr, sizeof(std::int32_t) * (vertex_count + 1)));
     CUDA_CHECK(cudaMalloc(&matrix.col_indices_ptr, sizeof(std::int32_t) * index_count));
-    CUDA_CHECK(cudaMalloc(&matrix.values_ptr, sizeof(float) * index_count));
+    CUDA_CHECK(cudaMalloc(&matrix.values_ptr, sizeof(double) * index_count));
 
     build_csr_matrix_kernel<<<block_count(index_count + 1, block_size), block_size>>>(matrix,
                                                                                       unique_indices.data().get(),
@@ -184,7 +184,7 @@ void update_pd_system(PdGpuState& state)
     const std::uint32_t vertex_count = state.cloth_gpu_state().vertex_count();
     PdSystemMatrix& matrix = state.system_matrix_;
     CUDA_CHECK(
-        cudaMemcpyAsync(matrix.inverse_D, matrix.base_D, sizeof(float) * vertex_count, cudaMemcpyDeviceToDevice));
+        cudaMemcpyAsync(matrix.inverse_D, matrix.base_D, sizeof(double) * vertex_count, cudaMemcpyDeviceToDevice));
 
     const auto& contacts = state.constraints().get<ConstraintIndex::BodyCollision>();
     if (contacts.count > 0) {
