@@ -5,7 +5,7 @@
 struct PdSimulationParams final
 {
     std::uint32_t substep_count = 8;
-    std::uint32_t iteration_count = 2;
+    std::uint32_t iteration_count = 10;
     float velocity_damping = 0.9835f;
 
     static constexpr float body_detection_distance = 0.006f;

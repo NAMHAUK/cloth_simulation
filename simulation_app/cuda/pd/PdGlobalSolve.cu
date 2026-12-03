@@ -11,8 +11,8 @@
 
 namespace {
 constexpr std::uint32_t block_size = 256;
-constexpr std::uint32_t max_iterations = 10000;
-constexpr double relative_tolerance = 1.0e-4;
+constexpr std::uint32_t max_iterations = 1000;
+constexpr double relative_tolerance_squared = 1.0e-10;
 
 __global__ void prepare_jacobi_kernel(const double* inverse_diagonal,
                                       JacobiBuffers buffers,
@@ -106,10 +106,9 @@ void solve_global(PdGpuState& state, float4* positions)
     CUDA_CHECK(cudaGetLastError());
 
     // 2. jacobi iteration -> x 계산
-    const double rhs_norm_squared = read_gpu_scalar(state.jacobi_buffers_.residual_squared);
+    const double tolerance = relative_tolerance_squared * read_gpu_scalar(state.jacobi_buffers_.residual_squared);
     const double rho = state.system_matrix_.vBv / read_gpu_scalar(state.system_matrix_.vDv);
     const double rho_squared = rho * rho;
-    const double tolerance_squared = relative_tolerance * relative_tolerance * rhs_norm_squared;
 
     glm::dvec3* current_positions = state.jacobi_buffers_.positions;
     glm::dvec3* next_positions = current_positions + vertex_count;
@@ -128,7 +127,7 @@ void solve_global(PdGpuState& state, float4* positions)
             vertex_count);
         CUDA_CHECK(cudaGetLastError());
 
-        if (read_gpu_scalar(state.jacobi_buffers_.residual_squared) <= tolerance_squared ||
+        if (read_gpu_scalar(state.jacobi_buffers_.residual_squared) <= tolerance ||
             iteration == max_iterations) {
             break;
         }
