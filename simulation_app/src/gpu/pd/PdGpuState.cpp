@@ -23,7 +23,8 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     CUDA_CHECK(cudaMalloc(&system_matrix_.base_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
     CUDA_CHECK(cudaMalloc(&system_matrix_.inverse_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(double3) * 2 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.vDv, sizeof(double)));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(glm::dvec3) * 2 * cloth_gpu_state_.vertex_count()));
     CUDA_CHECK(cudaMalloc(&jacobi_buffers_.residual_squared, sizeof(double)));
     CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));
     CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));

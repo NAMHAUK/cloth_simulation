@@ -5,6 +5,7 @@
 
 #include <cstdint>
 
+#include <cub/block/block_reduce.cuh>
 #include <cuda_runtime.h>
 #include <thrust/device_vector.h>
 #include <thrust/reduce.h>
@@ -109,11 +110,21 @@ __global__ void accumulate_contact_diagonal_kernel(double* diagonal,
     }
 }
 
-__global__ void invert_diagonal_kernel(double* diagonal, std::uint32_t vertex_count)
+__global__ void invert_diagonal_kernel(PdSystemMatrix matrix, std::uint32_t vertex_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
+    
+    double vDv_term = 0.0;
     if (index < vertex_count) {
-        diagonal[index] = 1.0 / diagonal[index];
+        const double diagonal_element = matrix.inverse_D[index];
+        vDv_term = diagonal_element * matrix.eigenvector_squares[index];
+        matrix.inverse_D[index] = 1.0 / diagonal_element;
+    }
+
+    __shared__ cub::BlockReduce<double, block_size>::TempStorage storage;
+    const double block_sum = cub::BlockReduce<double, block_size>(storage).Sum(vDv_term);
+    if (threadIdx.x == 0) {
+        atomicAdd(matrix.vDv, block_sum);
     }
 }
 }
@@ -177,6 +188,8 @@ void initialize_pd_system(PdGpuState& state)
                                                                                       index_count,
                                                                                       vertex_count);
     CUDA_CHECK(cudaGetLastError());
+
+    initialize_eigenvector(matrix, vertex_count);
 }
 
 void update_pd_system(PdGpuState& state)
@@ -194,7 +207,7 @@ void update_pd_system(PdGpuState& state)
         CUDA_CHECK(cudaGetLastError());
     }
 
-    invert_diagonal_kernel<<<block_count(vertex_count, block_size), block_size>>>(matrix.inverse_D,
-                                                                                  vertex_count);
+    CUDA_CHECK(cudaMemsetAsync(matrix.vDv, 0, sizeof(double)));
+    invert_diagonal_kernel<<<block_count(vertex_count, block_size), block_size>>>(matrix, vertex_count);
     CUDA_CHECK(cudaGetLastError());
 }

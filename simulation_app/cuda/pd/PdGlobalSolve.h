@@ -2,13 +2,14 @@
 
 #include "utils/CudaUtils.h"
 
+#include <glm/vec3.hpp>
 #include <vector_types.h>
 
 class PdGpuState;
 
 struct JacobiBuffers
 {
-    double3* positions = nullptr;
+    glm::dvec3* positions = nullptr;
     double* residual_squared = nullptr;
 
     void release_buffers()
