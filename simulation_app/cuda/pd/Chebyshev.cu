@@ -24,13 +24,7 @@ __global__ void multiply_off_diagonal_kernel(PdSystemMatrix matrix,
     
     // Bv[row] = Σ B[row, column] × v[column]
     if (row < vertex_count) {
-        double value = 0.0;
-        for (auto index = matrix.row_offsets_ptr[row]; index < matrix.row_offsets_ptr[row + 1]; ++index) {
-            const auto col = matrix.col_indices_ptr[index];
-            value += matrix.values_ptr[index] * v[col];
-        }
-
-        Bv[row] = value;
+        Bv[row] = matrix.B.multiply_row(row, v);
     }
 }
 }

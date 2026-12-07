@@ -54,10 +54,7 @@ __global__ void iterate_jacobi_kernel(PdSystemMatrix matrix,
     double squared_length = 0.0;
     if (index < vertex_count) {
         // Bx
-        glm::dvec3 Bx(0.0);
-        for (auto entry = matrix.row_offsets_ptr[index]; entry < matrix.row_offsets_ptr[index + 1]; ++entry) {
-            Bx += matrix.values_ptr[entry] * positions[matrix.col_indices_ptr[entry]];
-        }
+        const auto Bx = matrix.B.multiply_row(index, positions);
 
         // x̃ₖ₊₁ = D⁻¹b + D⁻¹Bxₖ
         // xₖ₊₁ = x̃ₖ₊₁ + (ωₖ₊₁ − 1)(x̃ₖ₊₁ − xₖ₋₁)
