@@ -37,9 +37,9 @@ public:
     const PdClothGpuState& cloth_gpu_state() const;
 
     PdConstraints& constraints();
-    double* inertia_rhs_buffer() const;
-    double* rhs_buffer() const;
-    void set_rhs(const double* source);
+    glm::dvec3* inertia_rhs_buffer() const;
+    glm::dvec3* rhs_buffer() const;
+    void set_rhs(const glm::dvec3* source);
 
     const CollisionCandidateBuffers& body_collision_candidates() const;
     std::uint32_t* body_collision_count_buffer() const;
@@ -61,8 +61,8 @@ private:
 
     PdSystemMatrix system_matrix_;
     JacobiBuffers jacobi_buffers_;
-    double* inertia_rhs_buffer_ = nullptr;
-    double* rhs_buffer_ = nullptr;
+    glm::dvec3* inertia_rhs_buffer_ = nullptr;
+    glm::dvec3* rhs_buffer_ = nullptr;
 
     CollisionCandidateBuffers body_collision_candidates_;
     std::uint32_t* body_collision_count_buffer_ = nullptr;

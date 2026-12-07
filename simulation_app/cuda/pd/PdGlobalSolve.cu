@@ -16,22 +16,21 @@ constexpr double relative_tolerance_squared = 1.0e-10;
 
 __global__ void prepare_jacobi_kernel(const double* inverse_diagonal,
                                       JacobiBuffers buffers,
-                                      double* rhs,
+                                      glm::dvec3* rhs,
                                       const float4* positions,
                                       std::uint32_t vertex_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     double squared_length = 0.0;
+
     if (index < vertex_count) {
         const glm::dvec3 position(positions[index].x, positions[index].y, positions[index].z);
         buffers.positions[index] = position;
         buffers.positions[index + vertex_count] = position;
 
-        for (std::uint32_t axis = 0; axis < 3; ++axis) {
-            double& value = rhs[index + axis * vertex_count];
-            squared_length += value * value;
-            value *= inverse_diagonal[index];
-        }
+        const auto b = rhs[index];
+        squared_length = glm::dot(b, b);
+        rhs[index] = inverse_diagonal[index] * b;
     }
 
     // ||b||² 계산
@@ -43,7 +42,7 @@ __global__ void prepare_jacobi_kernel(const double* inverse_diagonal,
 }
 
 __global__ void iterate_jacobi_kernel(PdSystemMatrix matrix,
-                                      const double* scaled_rhs,
+                                      const glm::dvec3* scaled_rhs,
                                       const glm::dvec3* positions,
                                       glm::dvec3* next_positions,
                                       double omega,
@@ -59,7 +58,7 @@ __global__ void iterate_jacobi_kernel(PdSystemMatrix matrix,
         // x̃ₖ₊₁ = D⁻¹b + D⁻¹Bxₖ
         // xₖ₊₁ = x̃ₖ₊₁ + (ωₖ₊₁ − 1)(x̃ₖ₊₁ − xₖ₋₁)
         const double inverse_diagonal = matrix.inverse_D[index];
-        const glm::dvec3 rhs(scaled_rhs[index], scaled_rhs[index + vertex_count], scaled_rhs[index + 2 * vertex_count]);
+        const auto rhs = scaled_rhs[index];
 
         const glm::dvec3 jacobi_position = rhs + inverse_diagonal * Bx;
         const glm::dvec3 previous_position = next_positions[index];
