@@ -41,38 +41,50 @@ __global__ void prepare_jacobi_kernel(const double* inverse_diagonal,
     }
 }
 
+__global__ void compute_rhs_term_kernel(CSRMatrix B,
+                                        const double* inverse_diagonal,
+                                        const glm::dvec3* scaled_rhs,
+                                        glm::dvec3* rhs_term,
+                                        std::uint32_t vertex_count)
+{
+    const auto row = blockIdx.x * blockDim.x + threadIdx.x;
+    if (row >= vertex_count) {
+        return;
+    }
+
+    // D⁻¹b + D⁻¹B(D⁻¹b)
+    rhs_term[row] = scaled_rhs[row] + inverse_diagonal[row] * B.multiply_row(row, scaled_rhs);
+}
+
 __global__ void iterate_jacobi_kernel(PdSystemMatrix matrix,
+                                      JacobiBuffers buffers,
                                       const glm::dvec3* scaled_rhs,
                                       const glm::dvec3* positions,
                                       glm::dvec3* next_positions,
                                       double omega,
-                                      double* residual_norm_squared,
                                       std::uint32_t vertex_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     double squared_length = 0.0;
     if (index < vertex_count) {
-        // Bx
-        const auto Bx = matrix.B.multiply_row(index, positions);
+        // x̃ₖ₊₁ = R²xₖ + D⁻¹b + R(D⁻¹b)
+        const auto squared_Rx = matrix.a_jacobi_operator.squared_R.multiply_row(index, positions);
+        const auto jacobi_position = squared_Rx + buffers.rhs_term[index];
 
-        // x̃ₖ₊₁ = D⁻¹b + D⁻¹Bxₖ
         // xₖ₊₁ = x̃ₖ₊₁ + (ωₖ₊₁ − 1)(x̃ₖ₊₁ − xₖ₋₁)
-        const double inverse_diagonal = matrix.inverse_D[index];
-        const auto rhs = scaled_rhs[index];
-
-        const glm::dvec3 jacobi_position = rhs + inverse_diagonal * Bx;
-        const glm::dvec3 previous_position = next_positions[index];
+        const auto previous_position = next_positions[index];
         next_positions[index] = jacobi_position + (omega - 1.0) * (jacobi_position - previous_position);
 
         // ||rᵢ||² = (b - Dx + Bx)²
-        const glm::dvec3 residual = (rhs - positions[index]) / inverse_diagonal + Bx;
+        const auto Bx = matrix.B.multiply_row(index, positions);
+        const auto residual = (scaled_rhs[index] - positions[index]) / matrix.inverse_D[index] + Bx;
         squared_length = glm::dot(residual, residual);
     }
 
     __shared__ cub::BlockReduce<double, block_size>::TempStorage storage;
     const double block_sum = cub::BlockReduce<double, block_size>(storage).Sum(squared_length);
     if (threadIdx.x == 0) {
-        atomicAdd(residual_norm_squared, block_sum);
+        atomicAdd(buffers.residual_squared, block_sum);
     }
 }
 
@@ -91,36 +103,41 @@ void solve_global(PdGpuState& state, float4* positions)
 {
     const std::uint32_t vertex_count = state.cloth_gpu_state().vertex_count();
 
-    // 1. D⁻¹b, ||b||² 계산
+    // 1. D⁻¹b + D⁻¹B(D⁻¹b), ||b||² 계산
     CUDA_CHECK(cudaMemsetAsync(state.jacobi_buffers_.residual_squared, 0, sizeof(double)));
-    prepare_jacobi_kernel<<<block_count(vertex_count, block_size), block_size>>>(
-        state.system_matrix_.inverse_D,
-        state.jacobi_buffers_,
-        state.rhs_buffer_,
-        positions,
-        vertex_count);
+    prepare_jacobi_kernel<<<block_count(vertex_count, block_size), block_size>>>(state.system_matrix_.inverse_D,
+                                                                                 state.jacobi_buffers_,
+                                                                                 state.rhs_buffer_,
+                                                                                 positions,
+                                                                                 vertex_count);
+    CUDA_CHECK(cudaGetLastError());
+
+    compute_rhs_term_kernel<<<block_count(vertex_count, block_size), block_size>>>(state.system_matrix_.B,
+                                                                                   state.system_matrix_.inverse_D,
+                                                                                   state.rhs_buffer_,
+                                                                                   state.jacobi_buffers_.rhs_term,
+                                                                                   vertex_count);
     CUDA_CHECK(cudaGetLastError());
 
     // 2. jacobi iteration -> x 계산
     const double tolerance = relative_tolerance_squared * read_gpu_scalar(state.jacobi_buffers_.residual_squared);
     const double rho = state.system_matrix_.vBv / read_gpu_scalar(state.system_matrix_.vDv);
-    const double rho_squared = rho * rho;
+    const double a_jacobi_rho_squared = (rho * rho) * (rho * rho);
 
     glm::dvec3* current_positions = state.jacobi_buffers_.positions;
     glm::dvec3* next_positions = current_positions + vertex_count;
     double omega = 1.0;
 
     for (std::uint32_t iteration = 0;; ++iteration) {
-        omega = compute_chebyshev_omega(iteration, rho_squared, omega);
+        omega = compute_chebyshev_omega(iteration, a_jacobi_rho_squared, omega);
         CUDA_CHECK(cudaMemsetAsync(state.jacobi_buffers_.residual_squared, 0, sizeof(double)));
-        iterate_jacobi_kernel<<<block_count(vertex_count, block_size), block_size>>>(
-            state.system_matrix_,
-            state.rhs_buffer_,
-            current_positions,
-            next_positions,
-            omega,
-            state.jacobi_buffers_.residual_squared,
-            vertex_count);
+        iterate_jacobi_kernel<<<block_count(vertex_count, block_size), block_size>>>(state.system_matrix_,
+                                                                                     state.jacobi_buffers_,
+                                                                                     state.rhs_buffer_,
+                                                                                     current_positions,
+                                                                                     next_positions,
+                                                                                     omega,
+                                                                                     vertex_count);
         CUDA_CHECK(cudaGetLastError());
 
         if (read_gpu_scalar(state.jacobi_buffers_.residual_squared) <= tolerance ||
