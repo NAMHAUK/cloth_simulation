@@ -42,6 +42,8 @@ add_executable(simulation_app
     cuda/mesh/GarmentPrefit.h
     cuda/mesh/MeshNormals.cu
     cuda/mesh/MeshNormals.h
+    cuda/pd/AJacobi.cu
+    cuda/pd/AJacobi.h
     cuda/pd/Chebyshev.cu
     cuda/pd/CSRMatrix.cu
     cuda/pd/CSRMatrix.h
@@ -235,7 +237,7 @@ target_include_directories(garment_converter PRIVATE
 )
 
 if(MSVC)
-    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionDetection.cu cuda/pd/Chebyshev.cu cuda/pd/CSRMatrix.cu cuda/pd/PdGlobalSolve.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
+    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionDetection.cu cuda/pd/AJacobi.cu cuda/pd/Chebyshev.cu cuda/pd/CSRMatrix.cu cuda/pd/PdGlobalSolve.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
         COMPILE_OPTIONS "-Xcompiler=/Zc:preprocessor;-Xcompiler=/Zc:__cplusplus;-Xcompiler=/permissive-"
     )
     target_compile_options(simulation_app PRIVATE

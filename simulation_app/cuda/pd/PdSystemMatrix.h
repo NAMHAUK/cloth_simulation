@@ -1,6 +1,6 @@
 #pragma once
 
-#include "pd/CSRMatrix.h"
+#include "pd/AJacobi.h"
 #include "utils/CudaUtils.h"
 
 #include <cstdint>
@@ -12,6 +12,7 @@ struct PdSystemMatrix
 {   
     // off-diagonal matrix
     CSRMatrix B;
+    AJacobiOperator a_jacobi_operator;
 
     // diagonal matrix
     double* base_D = nullptr;
@@ -27,6 +28,7 @@ struct PdSystemMatrix
     void release_buffers()
     {
         B.release_buffers();
+        a_jacobi_operator.release_buffers();
         CUDA_CHECK(cudaFree(base_D));
         CUDA_CHECK(cudaFree(inverse_D));
         CUDA_CHECK(cudaFree(eigenvector_squares));

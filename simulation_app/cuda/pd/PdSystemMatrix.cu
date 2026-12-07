@@ -1,5 +1,6 @@
 #include "gpu/pd/ConstraintTypes.h"
 #include "gpu/pd/PdGpuState.h"
+#include "pd/AJacobi.h"
 #include "pd/PdSystemMatrix.h"
 #include "utils/CudaUtils.h"
 
@@ -127,6 +128,7 @@ void initialize_pd_system(PdGpuState& state)
     CUDA_CHECK(cudaGetLastError());
 
     matrix.apply_constraints(state.constraints(), vertex_count);
+    build_squared_R(matrix.a_jacobi_operator, matrix.B, vertex_count);
     initialize_eigenvector(matrix, vertex_count);
 }
 
@@ -148,4 +150,6 @@ void update_pd_system(PdGpuState& state)
     CUDA_CHECK(cudaMemsetAsync(matrix.vDv, 0, sizeof(double)));
     invert_diagonal_kernel<<<block_count(vertex_count, block_size), block_size>>>(matrix, vertex_count);
     CUDA_CHECK(cudaGetLastError());
+
+    update_squared_R(matrix.a_jacobi_operator, matrix.inverse_D);
 }
