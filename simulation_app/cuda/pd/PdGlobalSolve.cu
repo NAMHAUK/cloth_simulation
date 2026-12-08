@@ -5,12 +5,14 @@
 
 #include <utility>
 
+#include <cooperative_groups.h>
 #include <cub/block/block_reduce.cuh>
 #include <cuda_runtime.h>
 #include <glm/geometric.hpp>
 
 namespace {
 constexpr std::uint32_t block_size = 256;
+constexpr unsigned threads_per_row = 4;
 constexpr std::uint32_t max_iterations = 1000;
 constexpr double relative_tolerance_squared = 1.0e-10;
 
@@ -64,21 +66,26 @@ __global__ void iterate_jacobi_kernel(PdSystemMatrix matrix,
                                       double omega,
                                       std::uint32_t vertex_count)
 {
-    const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
+    const auto group = cooperative_groups::tiled_partition<threads_per_row>(cooperative_groups::this_thread_block());
+    const std::uint32_t row = (blockIdx.x * blockDim.x + threadIdx.x) / threads_per_row;
+
     double squared_length = 0.0;
-    if (index < vertex_count) {
-        // x̃ₖ₊₁ = R²xₖ + D⁻¹b + R(D⁻¹b)
-        const auto squared_Rx = matrix.a_jacobi_operator.squared_R.multiply_row(index, positions);
-        const auto jacobi_position = squared_Rx + buffers.rhs_term[index];
+    if (row < vertex_count) {
+        const auto squared_Rx = matrix.a_jacobi_operator.squared_R.multiply_row(row, positions, group);
+        const auto Bx = matrix.B.multiply_row(row, positions, group);
 
-        // xₖ₊₁ = x̃ₖ₊₁ + (ωₖ₊₁ − 1)(x̃ₖ₊₁ − xₖ₋₁)
-        const auto previous_position = next_positions[index];
-        next_positions[index] = jacobi_position + (omega - 1.0) * (jacobi_position - previous_position);
+        if (group.thread_rank() == 0) {
+            // x̃ₖ₊₁ = R²xₖ + D⁻¹b + R(D⁻¹b)
+            const auto jacobi_position = squared_Rx + buffers.rhs_term[row];
 
-        // ||rᵢ||² = (b - Dx + Bx)²
-        const auto Bx = matrix.B.multiply_row(index, positions);
-        const auto residual = (scaled_rhs[index] - positions[index]) / matrix.inverse_D[index] + Bx;
-        squared_length = glm::dot(residual, residual);
+            // xₖ₊₁ = x̃ₖ₊₁ + (ωₖ₊₁ − 1)(x̃ₖ₊₁ − xₖ₋₁)
+            const auto previous_position = next_positions[row];
+            next_positions[row] = jacobi_position + (omega - 1.0) * (jacobi_position - previous_position);
+
+            // ||rᵢ||² = (b - Dx + Bx)²
+            const auto residual = (scaled_rhs[row] - positions[row]) / matrix.inverse_D[row] + Bx;
+            squared_length = glm::dot(residual, residual);
+        }
     }
 
     __shared__ cub::BlockReduce<double, block_size>::TempStorage storage;
@@ -127,17 +134,18 @@ void solve_global(PdGpuState& state, float4* positions)
     glm::dvec3* current_positions = state.jacobi_buffers_.positions;
     glm::dvec3* next_positions = current_positions + vertex_count;
     double omega = 1.0;
+    const auto iteration_blocks = block_count(vertex_count * threads_per_row, block_size);
 
     for (std::uint32_t iteration = 0;; ++iteration) {
         omega = compute_chebyshev_omega(iteration, a_jacobi_rho_squared, omega);
         CUDA_CHECK(cudaMemsetAsync(state.jacobi_buffers_.residual_squared, 0, sizeof(double)));
-        iterate_jacobi_kernel<<<block_count(vertex_count, block_size), block_size>>>(state.system_matrix_,
-                                                                                     state.jacobi_buffers_,
-                                                                                     state.rhs_buffer_,
-                                                                                     current_positions,
-                                                                                     next_positions,
-                                                                                     omega,
-                                                                                     vertex_count);
+        iterate_jacobi_kernel<<<iteration_blocks, block_size>>>(state.system_matrix_,
+                                                                state.jacobi_buffers_,
+                                                                state.rhs_buffer_,
+                                                                current_positions,
+                                                                next_positions,
+                                                                omega,
+                                                                vertex_count);
         CUDA_CHECK(cudaGetLastError());
 
         if (read_gpu_scalar(state.jacobi_buffers_.residual_squared) <= tolerance ||

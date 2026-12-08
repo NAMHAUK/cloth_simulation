@@ -43,6 +43,22 @@ struct CSRMatrix
         return sum;
     }
 
+    template <typename T, typename Group>
+    __device__ T multiply_row(std::uint32_t row_index, const T* x, const Group& group) const
+    {
+        const auto entries = (*this)[row_index];
+        T sum(0.0);
+        for (unsigned i = group.thread_rank(); i < entries.size(); i += group.size()) {
+            const auto& element = entries[i];
+            sum += element.value * x[element.column];
+        }
+
+        for (unsigned offset = group.size() / 2; offset > 0; offset /= 2) {
+            sum += group.shfl_down(sum, offset);
+        }
+        return sum;
+    }
+
     void build(const Element* sorted_elements, std::uint32_t input_element_count, std::uint32_t row_count);
     void release_buffers();
 
