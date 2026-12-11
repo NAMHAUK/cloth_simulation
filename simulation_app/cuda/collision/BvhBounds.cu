@@ -1,7 +1,6 @@
 #include "collision/BvhBounds.h"
 #include "gpu/pd/PdCharacterGpuState.h"
 #include "simulation/bvh/Bvh.h"
-#include "simulation/pd/PdSimulationParams.h"
 #include "utils/CudaUtils.h"
 
 #include <cfloat>
@@ -15,12 +14,23 @@
 
 namespace {
 constexpr std::uint32_t block_size = 128;
-constexpr float body_detection_distance = PdSimulationParams::body_detection_distance;
+
+__device__ Aabb compute_triangle_bounds(const float4* positions, const TriangleVertexIndices& indices)
+{
+    const glm::vec3 a = glm::make_vec3(&positions[indices.a].x);
+    const glm::vec3 b = glm::make_vec3(&positions[indices.b].x);
+    const glm::vec3 c = glm::make_vec3(&positions[indices.c].x);
+
+    const glm::vec3 lower = glm::min(a, glm::min(b, c));
+    const glm::vec3 upper = glm::max(a, glm::max(b, c));
+    return {glm::vec4(lower, 0.0f), glm::vec4(upper, 0.0f)};
+}
 
 __global__ void update_triangle_bvh_bounds_kernel(BvhNode* nodes,
                                                   const TriangleVertexIndices* triangle_vertex_indices,
                                                   Aabb* triangle_bounds,
-                                                  const float4* positions,
+                                                  const float4* prev_positions,
+                                                  const float4* cur_positions,
                                                   std::uint32_t first_node_index,
                                                   std::uint32_t node_count)
 {
@@ -37,15 +47,15 @@ __global__ void update_triangle_bvh_bounds_kernel(BvhNode* nodes,
         for (std::uint32_t i = 0; i < node.element_count; ++i) {
             const std::uint32_t triangle_index = node.first_element_index + i;
             const TriangleVertexIndices indices = triangle_vertex_indices[triangle_index];
-            const glm::vec3 a = glm::make_vec3(&positions[indices.a].x);
-            const glm::vec3 b = glm::make_vec3(&positions[indices.b].x);
-            const glm::vec3 c = glm::make_vec3(&positions[indices.c].x);
 
-            Aabb& bounds = triangle_bounds[triangle_index];
-            bounds.min_bounds = glm::vec4(glm::min(a, glm::min(b, c)) - body_detection_distance, 0.0f);
-            bounds.max_bounds = glm::vec4(glm::max(a, glm::max(b, c)) + body_detection_distance, 0.0f);
-            node.bounds.min_bounds = glm::min(node.bounds.min_bounds, bounds.min_bounds);
-            node.bounds.max_bounds = glm::max(node.bounds.max_bounds, bounds.max_bounds);
+            const Aabb prev_bounds = compute_triangle_bounds(prev_positions, indices);
+            const Aabb cur_bounds = compute_triangle_bounds(cur_positions, indices);
+            Aabb& element_bounds = triangle_bounds[triangle_index];
+            element_bounds.min_bounds = glm::min(prev_bounds.min_bounds, cur_bounds.min_bounds);
+            element_bounds.max_bounds = glm::max(prev_bounds.max_bounds, cur_bounds.max_bounds);
+
+            node.bounds.min_bounds = glm::min(node.bounds.min_bounds, element_bounds.min_bounds);
+            node.bounds.max_bounds = glm::max(node.bounds.max_bounds, element_bounds.max_bounds);
         }
     } else {
         const Aabb& left_bounds = nodes[node.left_child_index].bounds;
@@ -56,7 +66,9 @@ __global__ void update_triangle_bvh_bounds_kernel(BvhNode* nodes,
 }
 }
 
-void update_triangle_bvh_bounds(const TriangleBvhBuffers& bvh, const float4* positions)
+void update_triangle_bvh_bounds(const TriangleBvhBuffers& bvh,
+                                const float4* prev_positions,
+                                const float4* cur_positions)
 {
     const int level_count = static_cast<int>(bvh.level_offsets.size()) - 1;
     for (int level = level_count - 1; level >= 0; --level) {
@@ -67,7 +79,8 @@ void update_triangle_bvh_bounds(const TriangleBvhBuffers& bvh, const float4* pos
             bvh.nodes,
             bvh.triangle_vertex_indices,
             bvh.triangle_bounds,
-            positions,
+            prev_positions,
+            cur_positions,
             first_node_index,
             node_count);
         CUDA_CHECK(cudaGetLastError());

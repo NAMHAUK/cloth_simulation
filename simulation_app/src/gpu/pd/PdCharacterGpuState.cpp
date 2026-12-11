@@ -17,6 +17,8 @@ void PdCharacterGpuState::initialize(const SceneState& scene, const CharacterGpu
                                     character_state.buffer_set().vertex_normal,
                                     character_state.buffer_set().triangle_vertex_indices);
 
+    CUDA_CHECK(cudaMalloc(&previous_position_buffer_, sizeof(float4) * vertex_count_));
+
     const TriangleBvh& body_triangle_bvh = scene.default_body_triangle_bvh();
     triangle_bvh_.level_offsets = body_triangle_bvh.level_offsets;
 
@@ -52,6 +54,11 @@ const float4* PdCharacterGpuState::animation_position_buffer() const
     return animation_position_buffer_;
 }
 
+float4* PdCharacterGpuState::previous_position_buffer() const
+{
+    return previous_position_buffer_;
+}
+
 const TriangleBvhBuffers& PdCharacterGpuState::triangle_bvh() const
 {
     return triangle_bvh_;
@@ -74,5 +81,7 @@ void PdCharacterGpuState::release()
 
     CUDA_CHECK(cudaFree(animation_position_buffer_));
     animation_position_buffer_ = nullptr;
+    CUDA_CHECK(cudaFree(previous_position_buffer_));
+    previous_position_buffer_ = nullptr;
     vertex_count_ = 0;
 }

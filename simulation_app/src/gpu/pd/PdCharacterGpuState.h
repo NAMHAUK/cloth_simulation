@@ -33,6 +33,7 @@ public:
     void set_motion(const CharacterMotion& motion);
 
     const float4* animation_position_buffer() const;
+    float4* previous_position_buffer() const;
     const TriangleBvhBuffers& triangle_bvh() const;
     std::uint32_t vertex_count() const;
 
@@ -43,5 +44,6 @@ public:
 private:
     TriangleBvhBuffers triangle_bvh_;
     float4* animation_position_buffer_ = nullptr;
+    float4* previous_position_buffer_ = nullptr;
     std::uint32_t vertex_count_ = 0;
 };

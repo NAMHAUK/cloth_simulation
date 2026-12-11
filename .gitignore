@@ -4,6 +4,8 @@ simulation_app/build/
 cmake-build-*/
 out/
 
+/simulation_app/tests/
+
 # Local IDE/editor settings
 .vs/
 .vscode/
