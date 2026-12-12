@@ -194,59 +194,62 @@ __global__ void detect_body_contacts_kernel(const float4* positions,
 }
 }
 
-void detect_body_collisions(const float4* positions, const float4* body_positions, PdGpuState& state)
+std::uint32_t collision_culling(const float4* previous_positions, const float4* positions, PdGpuState& state)
 {
-    const PdClothGpuState& cloth_state = state.cloth_gpu_state();
-    const std::uint32_t vertex_count = cloth_state.vertex_count();
-    const TriangleBvhBuffers& bvh = state.character_gpu_state().triangle_bvh();
-    CUDA_CHECK(cudaMemsetAsync(state.body_collision_count_buffer(), 0, sizeof(std::uint32_t)));
-    std::uint32_t candidate_count = 0;
+    const auto vertex_count = state.cloth_gpu_state().vertex_count();
+    const auto& bvh = state.character_gpu_state().triangle_bvh();
+    const auto& candidates = state.body_collision_candidates();
 
     // Detect collision candidates
     while (true) {
-        CUDA_CHECK(cudaMemsetAsync(state.body_collision_candidates().count, 0, sizeof(std::uint32_t)));
+        CUDA_CHECK(cudaMemsetAsync(candidates.count, 0, sizeof(std::uint32_t)));
         detect_body_collision_candidates_kernel<<<block_count(vertex_count, block_size), block_size>>>(
             positions,
-            cloth_state.previous_position_buffer(),
+            previous_positions,
             vertex_count,
             bvh.nodes,
             bvh.triangle_bounds,
-            state.body_collision_candidates());
+            candidates);
         CUDA_CHECK(cudaGetLastError());
 
-        CUDA_CHECK(cudaMemcpy(&candidate_count,
-                              state.body_collision_candidates().count,
-                              sizeof(candidate_count),
-                              cudaMemcpyDeviceToHost));
-        if (candidate_count <= state.body_collision_candidates().capacity) {
-            break;
+        std::uint32_t candidate_count;
+        CUDA_CHECK(cudaMemcpy(&candidate_count, candidates.count, sizeof(candidate_count), cudaMemcpyDeviceToHost));
+        if (candidate_count <= candidates.capacity) {
+            return candidate_count;
         }
 
+        // overflow
         state.resize_body_collision_candidates(candidate_count);
     }
+}
+
+void detect_body_collisions(const float4* positions, const float4* body_positions, PdGpuState& state)
+{
+    const float4* previous_positions = state.cloth_gpu_state().previous_position_buffer();
+    const std::uint32_t candidate_count = collision_culling(previous_positions, positions, state);
 
     auto& constraints = state.constraints().get<ConstraintIndex::BodyCollision>();
-    constraints.count = 0;
     if (candidate_count == 0) {
+        constraints.count = 0;
         return;
     }
 
     // Build body collision constraints
     constraints.reserve(candidate_count);
+    auto* collision_count = state.body_collision_count_buffer();
+    CUDA_CHECK(cudaMemsetAsync(collision_count, 0, sizeof(*collision_count)));
+
     detect_body_contacts_kernel<<<block_count(candidate_count, block_size), block_size>>>(
         positions,
-        cloth_state.previous_position_buffer(),
+        previous_positions,
         body_positions,
-        bvh.triangle_vertex_indices,
+        state.character_gpu_state().triangle_bvh().triangle_vertex_indices,
         state.body_collision_candidates().pairs,
         candidate_count,
         constraints.buffer,
-        state.body_collision_count_buffer());
+        collision_count);
     CUDA_CHECK(cudaGetLastError());
 
-    CUDA_CHECK(cudaMemcpy(&constraints.count,
-                          state.body_collision_count_buffer(),
-                          sizeof(constraints.count),
-                          cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(&constraints.count, collision_count, sizeof(constraints.count), cudaMemcpyDeviceToHost));
     state.constraints().validate_constraint_count();
 }
