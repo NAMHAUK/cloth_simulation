@@ -37,9 +37,6 @@ void PdClothGpuState::create_simulation_buffers(const std::vector<GarmentObject>
 void PdClothGpuState::prepare_normal_buffers(const std::vector<GarmentObject>& garments,
                                              const ClothGpuState& cloth_state)
 {
-    if (cloth_state.element_counts().vertex == 0) {
-        return;
-    }
     if (cloth_state.element_counts().vertex > simulation_limits::max_vertex_count) {
         throw std::length_error("Cloth vertex count exceeds the simulation limit.");
     }

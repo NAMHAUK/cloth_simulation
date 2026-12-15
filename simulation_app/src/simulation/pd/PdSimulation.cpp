@@ -16,6 +16,7 @@
 PdSimulation::PdSimulation(SceneState& scene, SceneGpuState& gpu_state, SimulationParams params)
     : scene_(scene),
       gpu_state_(gpu_state),
+      cloth_gpu_state_(gpu_state.cloth_gpu_state()),
       params_(params),
       dt_(params.step.dt() / static_cast<float>(params.pd.substep_count)),
       projective_dynamics_solver_(pd_gpu_state_, params, dt_)
@@ -80,14 +81,20 @@ void PdSimulation::prepare_garments(const std::vector<const GarmentObject*>&, QO
 void PdSimulation::rebuild_garment_resources(GarmentLayer changed_layer, QOpenGLFunctions_4_5_Core& gl)
 {
     pd_gpu_state_.release_garment_resources();
-    gpu_state_.cloth_gpu_state().rebuild_buffers(scene_.garments(), changed_layer, gl);
-    pd_gpu_state_.cloth_gpu_state().prepare_normal_buffers(scene_.garments(), gpu_state_.cloth_gpu_state());
+
+    cloth_gpu_state_.rebuild_buffers(scene_.garments(), changed_layer, gl);
+    if (cloth_gpu_state_.element_counts().vertex == 0) {
+        return;
+    }
+
+    pd_gpu_state_.cloth_gpu_state().prepare_normal_buffers(scene_.garments(), cloth_gpu_state_);
+    pd_gpu_state_.prepare_body_collision_candidates();
 }
 
 void PdSimulation::create_simulation_buffers(QOpenGLFunctions_4_5_Core&)
 {
     pd_gpu_state_.release_simulation_buffers();
-    pd_gpu_state_.prepare_system(scene_.garments(), gpu_state_.cloth_gpu_state());
+    pd_gpu_state_.prepare_system(scene_.garments(), cloth_gpu_state_);
 
     PdClothGpuState& cloth_state = pd_gpu_state_.cloth_gpu_state();
     if (cloth_state.vertex_count() == 0) {
@@ -154,21 +161,21 @@ void PdSimulation::update_character_pose(float frame_alpha, QOpenGLFunctions_4_5
 // Base positions
 void PdSimulation::capture_garment_base_positions(QOpenGLFunctions_4_5_Core& gl)
 {
-    if (!gpu_state_.cloth_gpu_state().is_initialized()){
+    if (cloth_gpu_state_.element_counts().vertex == 0) {
         return;
     }
-    gpu_state_.cloth_gpu_state().capture_base_positions(gl);
+
+    cloth_gpu_state_.capture_base_positions(gl);
 }
 
 void PdSimulation::restore_garment_base_positions(QOpenGLFunctions_4_5_Core& gl)
 {
-    auto& cloth_state = gpu_state_.cloth_gpu_state();
-    auto& pd_cloth_state = pd_gpu_state_.cloth_gpu_state();
-    if (!cloth_state.is_initialized()) {
+    if (cloth_gpu_state_.element_counts().vertex == 0) {
         return;
     }
 
-    cloth_state.restore_base_positions(gl);
+    cloth_gpu_state_.restore_base_positions(gl);
+    auto& pd_cloth_state = pd_gpu_state_.cloth_gpu_state();
     pd_cloth_state.reset_velocities();
 
     const MappedMeshBuffers cloth_buffers = pd_cloth_state.shared_buffers.map();
@@ -178,7 +185,7 @@ void PdSimulation::restore_garment_base_positions(QOpenGLFunctions_4_5_Core& gl)
 
 void PdSimulation::clear_garment_base_positions(QOpenGLFunctions_4_5_Core& gl)
 {
-    gpu_state_.cloth_gpu_state().clear_base_positions(gl);
+    cloth_gpu_state_.clear_base_positions(gl);
 }
 
 // State
@@ -197,5 +204,5 @@ void PdSimulation::release(QOpenGLFunctions_4_5_Core&)
 void PdSimulation::release_garment_resources(QOpenGLFunctions_4_5_Core& gl)
 {
     pd_gpu_state_.release_garment_resources();
-    gpu_state_.cloth_gpu_state().release(gl);
+    cloth_gpu_state_.release(gl);
 }

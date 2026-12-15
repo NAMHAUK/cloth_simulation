@@ -30,6 +30,7 @@ public:
 
     void initialize(float dt);
     void prepare_system(const std::vector<GarmentObject>& garments, const ClothGpuState& cloth_state);
+    void prepare_body_collision_candidates();
     void resize_body_collision_candidates(std::uint32_t capacity);
     
     PdCharacterGpuState& character_gpu_state();
