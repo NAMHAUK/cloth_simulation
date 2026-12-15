@@ -51,6 +51,8 @@ private:
     SimulationParams params_;
     const float dt_;
     PdGpuState pd_gpu_state_;
+    PdClothGpuState& pd_cloth_state_;
+    PdCharacterGpuState& pd_character_state_;
     ProjectiveDynamicsSolver projective_dynamics_solver_;
     bool initialized_ = false;
 };
