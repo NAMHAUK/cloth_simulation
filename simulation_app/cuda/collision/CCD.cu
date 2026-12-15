@@ -11,6 +11,7 @@
 namespace {
 constexpr double no_coplanarity_time = -1.0;
 constexpr double linear_toi_scale = 0.8;
+constexpr double distance_tolerance = 1e-5;
 
 __device__ double polynomial_value(double A, double B, double C, double D, double t)
 {
@@ -22,11 +23,19 @@ __device__ double polynomial_derivative(double A, double B, double C, double t)
     return (3.0 * A * t + 2.0 * B) * t + C;
 }
 
-__device__ double minimum_gradient_newton(double A, double B, double C, double D, double time, double min_gradient)
+__device__ double minimum_gradient_newton(double A,
+                                          double B,
+                                          double C,
+                                          double D,
+                                          double time,
+                                          double min_gradient,
+                                          const glm::dvec3& normal)
 {
+    const double residual_tolerance = distance_tolerance * glm::length(normal);
+
     while (true) {
         const double d = polynomial_value(A, B, C, D, time);
-        if (d <= 1e-5) {
+        if (d <= residual_tolerance) {
             return time;
         }
 
@@ -47,7 +56,7 @@ __device__ double find_linear_coplanarity_time(double C, double D)
     return hit_time;
 }
 
-__device__ double quadratic_search(double B, double C, double D)
+__device__ double quadratic_search(double B, double C, double D, const glm::dvec3& normal)
 {
     const double turning_time = -C / (2.0 * B);
     double start = 0.0;
@@ -66,10 +75,10 @@ __device__ double quadratic_search(double B, double C, double D)
         return no_coplanarity_time;
     }
 
-    return minimum_gradient_newton(0.0, B, C, D, start, min_gradient);
+    return minimum_gradient_newton(0.0, B, C, D, start, min_gradient, normal);
 }
 
-__device__ double cubic_search(double A, double B, double C, double D)
+__device__ double cubic_search(double A, double B, double C, double D, const glm::dvec3& normal)
 {
     // t_min: 극소점, t_max: 극대점
     const double discriminant = B * B - 3.0 * A * C;
@@ -85,7 +94,7 @@ __device__ double cubic_search(double A, double B, double C, double D)
 
         // A < 0, min_gradient = min(d′(0), d′(1))
         const double min_gradient = fmin(polynomial_derivative(A, B, C, 0.0), polynomial_derivative(A, B, C, 1.0));
-        return minimum_gradient_newton(A, B, C, D, 0.0, min_gradient);
+        return minimum_gradient_newton(A, B, C, D, 0.0, min_gradient, normal);
     }
     // Case 1: 극대점과 극소점 사이 TOI
     else if (A > 0.0) {
@@ -97,7 +106,7 @@ __device__ double cubic_search(double A, double B, double C, double D)
 
         const double min_gradient_time = fmin(fmax(-B / (3.0 * A), start), end);
         const double min_gradient = polynomial_derivative(A, B, C, min_gradient_time);
-        return minimum_gradient_newton(A, B, C, D, start, min_gradient);
+        return minimum_gradient_newton(A, B, C, D, start, min_gradient, normal);
     }
     // Case 2: 극대점 이후 TOI
     // A < 0, d(t_min) >= 0
@@ -108,7 +117,7 @@ __device__ double cubic_search(double A, double B, double C, double D)
         }
 
         const double min_gradient = polynomial_derivative(A, B, C, 1.0);
-        return minimum_gradient_newton(A, B, C, D, start, min_gradient);
+        return minimum_gradient_newton(A, B, C, D, start, min_gradient, normal);
     }
     // Case 3: 극소점 이전 또는 극대점 이후 TOI
     // A < 0, d(t_min) < 0
@@ -119,7 +128,7 @@ __device__ double cubic_search(double A, double B, double C, double D)
             }
 
             const double min_gradient = polynomial_derivative(A, B, C, 0.0);
-            return minimum_gradient_newton(A, B, C, D, 0.0, min_gradient);
+            return minimum_gradient_newton(A, B, C, D, 0.0, min_gradient, normal);
         } else {
             const double start = fmax(0.0, t_max);
             if (start >= 1.0 || polynomial_value(A, B, C, D, 1.0) > 0.0) {
@@ -127,12 +136,12 @@ __device__ double cubic_search(double A, double B, double C, double D)
             }
 
             const double min_gradient = polynomial_derivative(A, B, C, 1.0);
-            return minimum_gradient_newton(A, B, C, D, start, min_gradient);
+            return minimum_gradient_newton(A, B, C, D, start, min_gradient, normal);
         }
     }
 }
 
-__device__ double find_coplanarity_time(double A, double B, double C, double D)
+__device__ double find_coplanarity_time(double A, double B, double C, double D, const glm::dvec3& normal)
 {
     if (D < 0.0) {
         A = -A;
@@ -142,9 +151,9 @@ __device__ double find_coplanarity_time(double A, double B, double C, double D)
     }
 
     if (A != 0.0) {
-        return cubic_search(A, B, C, D);
+        return cubic_search(A, B, C, D, normal);
     } else if (B != 0.0) {
-        return quadratic_search(B, C, D);
+        return quadratic_search(B, C, D, normal);
     } else {
         return find_linear_coplanarity_time(C, D);
     }
@@ -198,7 +207,7 @@ __device__ double find_toi(const glm::dvec3& p_t0,
     const double A = glm::dot(ap_delta, quadratic_normal);
     const double B = glm::dot(ap, quadratic_normal) + glm::dot(ap_delta, linear_normal);
     const double C = glm::dot(ap, linear_normal) + glm::dot(ap_delta, normal);
-    double time = find_coplanarity_time(A, B, C, D);
+    double time = find_coplanarity_time(A, B, C, D, normal);
     if (time == no_coplanarity_time) {
         return 1.0;
     }
