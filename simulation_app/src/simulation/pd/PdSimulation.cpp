@@ -141,6 +141,9 @@ void PdSimulation::update_character_pose(float frame_alpha, QOpenGLFunctions_4_5
     update_triangle_bvh_bounds(character_state.triangle_bvh(),
                                character_state.previous_position_buffer(),
                                character_buffers.positions);
+    update_edge_bvh_bounds(character_state.edge_bvh(),
+                           character_state.previous_position_buffer(),
+                           character_buffers.positions);
 
     update_normals(character_buffers,
                    character_state.vertex_count(),
