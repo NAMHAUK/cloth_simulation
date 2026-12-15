@@ -65,10 +65,11 @@ void PbdCharacterGpuState::initialize(const std::filesystem::path& shader_dir,
                                                 body_edge_bvh.nodes.data(),
                                                 GL_DYNAMIC_DRAW,
                                                 gl);
-    buffers_.body_edge_vertex_indices = create_buffer(byte_size<MeshEdge>(body_edge_bvh.edge_vertex_indices.size()),
-                                                      body_edge_bvh.edge_vertex_indices.data(),
-                                                      GL_STATIC_DRAW,
-                                                      gl);
+    buffers_.body_edge_vertex_indices = create_buffer(
+        byte_size<EdgeVertexIndices>(body_edge_bvh.edge_vertex_indices.size()),
+        body_edge_bvh.edge_vertex_indices.data(),
+        GL_STATIC_DRAW,
+        gl);
     buffers_.body_edge_bounds = create_buffer(byte_size<Aabb>(body_edge_bvh.edge_vertex_indices.size()),
                                               nullptr,
                                               GL_DYNAMIC_DRAW,

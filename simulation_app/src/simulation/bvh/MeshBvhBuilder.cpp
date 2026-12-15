@@ -22,12 +22,13 @@ bool is_excluded_part(std::uint8_t part_label)
     return is_hand_body_part_label(part_label);
 }
 
-void count_edge_label(std::map<MeshEdge, LabelCounts>& edge_part_label_counts,
+void count_edge_label(std::map<EdgeVertexIndices, LabelCounts>& edge_part_label_counts,
                       std::uint32_t vertex_a,
                       std::uint32_t vertex_b,
                       std::uint8_t part_label)
 {
-    const MeshEdge edge = vertex_a < vertex_b ? MeshEdge{vertex_a, vertex_b} : MeshEdge{vertex_b, vertex_a};
+    const EdgeVertexIndices edge = vertex_a < vertex_b ? EdgeVertexIndices{vertex_a, vertex_b}
+                                                       : EdgeVertexIndices{vertex_b, vertex_a};
     ++edge_part_label_counts[edge][part_label];
 }
 
@@ -154,7 +155,7 @@ EdgeBvh MeshBvhBuilder::build_edge_bvh()
     build_bvh();
 
     // Edge indices
-    std::vector<MeshEdge> ordered_edges;
+    std::vector<EdgeVertexIndices> ordered_edges;
     ordered_edges.reserve(primitives_.size());
     for (const BvhPrimitive& primitive : primitives_) {
         ordered_edges.push_back(edges[primitive.element_index].edge);
@@ -361,7 +362,7 @@ glm::vec3 MeshBvhBuilder::vertex_position(std::uint32_t vertex_index) const
 // Part label assignment
 std::vector<MeshBvhBuilder::LabeledEdge> MeshBvhBuilder::make_labeled_edges() const
 {
-    std::map<MeshEdge, LabelCounts> edge_part_label_counts;
+    std::map<EdgeVertexIndices, LabelCounts> edge_part_label_counts;
 
     // 1. count edge part labels for all collision triangles
     for (const std::uint32_t triangle_index : collision_triangle_indices_) {

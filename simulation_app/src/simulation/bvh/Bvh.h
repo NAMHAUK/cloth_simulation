@@ -56,5 +56,5 @@ struct TriangleBvh final : Bvh
 
 struct EdgeBvh final : Bvh
 {
-    std::vector<MeshEdge> edge_vertex_indices;
+    std::vector<EdgeVertexIndices> edge_vertex_indices;
 };

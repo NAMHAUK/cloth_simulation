@@ -15,7 +15,7 @@
 namespace {
 constexpr std::size_t max_color_count = 64u;
 
-MeshEdge make_edge(std::uint32_t vertex_a, std::uint32_t vertex_b)
+EdgeVertexIndices make_edge(std::uint32_t vertex_a, std::uint32_t vertex_b)
 {
     if (vertex_a < vertex_b) {
         return {vertex_a, vertex_b};
@@ -23,7 +23,7 @@ MeshEdge make_edge(std::uint32_t vertex_a, std::uint32_t vertex_b)
     return {vertex_b, vertex_a};
 }
 
-std::size_t assign_edge_color(std::vector<std::bitset<max_color_count>>& assigned_colors, const MeshEdge& edge)
+std::size_t assign_edge_color(std::vector<std::bitset<max_color_count>>& assigned_colors, const EdgeVertexIndices& edge)
 {
     const auto unavailable_colors = assigned_colors[edge.vertex_a] | assigned_colors[edge.vertex_b];
 
@@ -58,13 +58,13 @@ bool determine_neighbor_flip(bool current_needs_flip, bool has_winding_conflict)
     return has_winding_conflict ? !current_needs_flip : current_needs_flip;
 }
 
-void add_triangle_edge(std::map<MeshEdge, TriangleEdge>& triangle_edge_map,
+void add_triangle_edge(std::map<EdgeVertexIndices, TriangleEdge>& triangle_edge_map,
                        std::vector<std::vector<TriangleNeighbor>>& triangle_neighbors,
                        std::uint32_t triangle_index,
                        std::uint32_t vertex_a,
                        std::uint32_t vertex_b)
 {
-    const MeshEdge edge = make_edge(vertex_a, vertex_b);
+    const EdgeVertexIndices edge = make_edge(vertex_a, vertex_b);
     const bool is_first_check_edge = triangle_edge_map.count(edge) == 0u;
     TriangleEdge& triangle_edge = triangle_edge_map[edge];
 
@@ -147,9 +147,9 @@ std::vector<std::uint32_t> build_vertex_neighborhood_masks(std::uint32_t vertex_
     return exclusions;
 }
 
-std::vector<MeshEdge> build_unique_triangle_edges(const std::vector<TriangleVertexIndices>& vertex_indices)
+std::vector<EdgeVertexIndices> build_unique_triangle_edges(const std::vector<TriangleVertexIndices>& vertex_indices)
 {
-    std::vector<MeshEdge> edges;
+    std::vector<EdgeVertexIndices> edges;
     edges.reserve(vertex_indices.size() * 3u);
     for (const auto& [vertex_a, vertex_b, vertex_c] : vertex_indices) {
 
@@ -163,7 +163,8 @@ std::vector<MeshEdge> build_unique_triangle_edges(const std::vector<TriangleVert
     return edges;
 }
 
-std::vector<std::uint32_t> build_edge_exclusions(std::uint32_t vertex_count, const std::vector<MeshEdge>& edges)
+std::vector<std::uint32_t> build_edge_exclusions(std::uint32_t vertex_count,
+                                                 const std::vector<EdgeVertexIndices>& edges)
 {
     const auto edge_count = static_cast<std::uint32_t>(edges.size());
     std::vector<std::vector<std::uint32_t>> vertex_edges(vertex_count);
@@ -191,9 +192,9 @@ std::vector<std::uint32_t> build_edge_exclusions(std::uint32_t vertex_count, con
     return exclusions;
 }
 
-std::vector<MeshEdge> build_unique_bending_edges(const std::vector<TriangleVertexIndices>& vertex_indices)
+std::vector<EdgeVertexIndices> build_unique_bending_edges(const std::vector<TriangleVertexIndices>& vertex_indices)
 {
-    std::vector<std::pair<MeshEdge, std::uint32_t>> edge_opposite_vertices;
+    std::vector<std::pair<EdgeVertexIndices, std::uint32_t>> edge_opposite_vertices;
     edge_opposite_vertices.reserve(vertex_indices.size() * 3u);
     for (const auto& [vertex_a, vertex_b, vertex_c] : vertex_indices) {
 
@@ -204,7 +205,7 @@ std::vector<MeshEdge> build_unique_bending_edges(const std::vector<TriangleVerte
 
     std::sort(edge_opposite_vertices.begin(), edge_opposite_vertices.end());
 
-    std::vector<MeshEdge> bending_edges;
+    std::vector<EdgeVertexIndices> bending_edges;
     for (std::size_t index = 1u; index < edge_opposite_vertices.size(); ++index) {
         const auto& [edge_a, opposite_vertex_a] = edge_opposite_vertices[index - 1u];
         const auto& [edge_b, opposite_vertex_b] = edge_opposite_vertices[index];
@@ -229,7 +230,7 @@ void orient_triangles_outward(const std::vector<glm::vec3>& vertex_positions,
     const auto triangle_count = static_cast<std::uint32_t>(vertex_indices.size());
 
     // Build triangle edge map and neighbors
-    std::map<MeshEdge, TriangleEdge> triangle_edge_map;
+    std::map<EdgeVertexIndices, TriangleEdge> triangle_edge_map;
     std::vector<std::vector<TriangleNeighbor>> triangle_neighbors(triangle_count);
     for (std::uint32_t triangle_index = 0u; triangle_index < triangle_count; ++triangle_index) {
         const auto& [vertex_a, vertex_b, vertex_c] = vertex_indices[triangle_index];
@@ -295,18 +296,18 @@ void orient_triangles_outward(const std::vector<glm::vec3>& vertex_positions,
     }
 }
 
-std::vector<float> compute_mesh_edge_lengths(const std::vector<MeshEdge>& edges,
+std::vector<float> compute_mesh_edge_lengths(const std::vector<EdgeVertexIndices>& edges,
                                              const std::vector<glm::vec3>& vertex_positions)
 {
     std::vector<float> lengths;
     lengths.reserve(edges.size());
-    for (const MeshEdge& edge : edges) {
+    for (const EdgeVertexIndices& edge : edges) {
         lengths.push_back(glm::length(vertex_positions[edge.vertex_b] - vertex_positions[edge.vertex_a]));
     }
     return lengths;
 }
 
-GarmentDistanceConstraints build_distance_constraints(const std::vector<MeshEdge>& edges,
+GarmentDistanceConstraints build_distance_constraints(const std::vector<EdgeVertexIndices>& edges,
                                                       const std::vector<glm::vec3>& vertex_positions)
 {
     if (edges.empty()) {
@@ -314,10 +315,10 @@ GarmentDistanceConstraints build_distance_constraints(const std::vector<MeshEdge
     }
 
     const auto vertex_count = static_cast<std::uint32_t>(vertex_positions.size());
-    std::vector<std::vector<MeshEdge>> edge_groups;
+    std::vector<std::vector<EdgeVertexIndices>> edge_groups;
     std::vector<std::bitset<max_color_count>> assigned_colors(vertex_count);
 
-    for (const MeshEdge& edge : edges) {
+    for (const EdgeVertexIndices& edge : edges) {
         const std::size_t color_index = assign_edge_color(assigned_colors, edge);
         if (color_index == edge_groups.size()) {
             edge_groups.emplace_back();
@@ -329,7 +330,7 @@ GarmentDistanceConstraints build_distance_constraints(const std::vector<MeshEdge
     constraints.colorized_edges.reserve(edges.size());
     constraints.color_states.reserve(edge_groups.size());
 
-    for (const std::vector<MeshEdge>& edge_group : edge_groups) {
+    for (const std::vector<EdgeVertexIndices>& edge_group : edge_groups) {
         constraints.color_states.push_back({static_cast<std::uint32_t>(constraints.colorized_edges.size()),
                                             static_cast<std::uint32_t>(edge_group.size())});
 
