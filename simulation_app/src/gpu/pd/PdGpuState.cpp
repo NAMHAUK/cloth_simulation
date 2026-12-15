@@ -125,6 +125,7 @@ void PdGpuState::release_garment_resources()
 {
     release_simulation_buffers();
     cloth_gpu_state_.release_normal_buffers();
+    cloth_gpu_state_.release_edge_indices();
 
     CUDA_CHECK(cudaFree(body_collision_candidates_.pairs));
     CUDA_CHECK(cudaFree(body_collision_candidates_.count));

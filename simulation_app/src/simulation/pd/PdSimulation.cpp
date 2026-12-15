@@ -101,6 +101,8 @@ void PdSimulation::create_simulation_buffers(QOpenGLFunctions_4_5_Core&)
         return;
     }
 
+    cloth_state.upload_edge_indices(scene_.garments(), cloth_gpu_state_);
+
     const MappedMeshBuffers cloth_buffers = cloth_state.shared_buffers.map();
     const MappedMeshBuffers character_buffers = pd_gpu_state_.character_gpu_state().shared_buffers.map();
 
