@@ -3,6 +3,7 @@
 #include "utils/CudaUtils.h"
 
 #include <cstdint>
+#include <initializer_list>
 
 #include <cuda_runtime.h>
 
@@ -27,9 +28,11 @@ struct CollisionCandidates final
 
     explicit CollisionCandidates(std::uint32_t initial_capacity)
     {
-        vertex_triangle.resize(initial_capacity);
-        CUDA_CHECK(cudaMalloc(&vertex_triangle.count, sizeof(std::uint32_t)));
-        CUDA_CHECK(cudaMemsetAsync(vertex_triangle.count, 0, sizeof(std::uint32_t)));
+        for (Buffers* buffers : {&vertex_triangle, &edge_edge}) {
+            buffers->resize(initial_capacity);
+            CUDA_CHECK(cudaMalloc(&buffers->count, sizeof(std::uint32_t)));
+            CUDA_CHECK(cudaMemsetAsync(buffers->count, 0, sizeof(std::uint32_t)));
+        }
     }
 
     CollisionCandidates(const CollisionCandidates&) = delete;
@@ -37,10 +40,14 @@ struct CollisionCandidates final
 
     ~CollisionCandidates()
     {
-        cudaFree(vertex_triangle.pairs);
-        cudaFree(vertex_triangle.count);
+        for (const Buffers* buffers : {&vertex_triangle, &edge_edge}) {
+            cudaFree(buffers->pairs);
+            cudaFree(buffers->count);
+        }
     }
 
     Buffers vertex_triangle;
+    Buffers edge_edge;
     std::uint32_t vertex_triangle_count = 0;
+    std::uint32_t edge_edge_count = 0;
 };
