@@ -1,7 +1,8 @@
+#include "asset/AssetDataTypes.h"
+#include "collision/CollisionCandidates.h"
 #include "collision/CollisionDetection.h"
 #include "constraints/BodyCollisionConstraints.h"
 #include "gpu/pd/PdGpuState.h"
-#include "simulation/bvh/Bvh.h"
 #include "utils/CudaUtils.h"
 
 #include <cfloat>
@@ -15,121 +16,7 @@
 
 namespace {
 constexpr std::uint32_t block_size = 128;
-constexpr std::uint32_t max_bvh_stack_depth = 32;
 constexpr float body_collision_weight = 1000.0f;
-
-__device__ Aabb swept_vertex_bounds(const float4* previous_positions,
-                                    const float4* positions,
-                                    std::uint32_t vertex_index)
-{
-    const glm::vec3 previous = glm::make_vec3(&previous_positions[vertex_index].x);
-    const glm::vec3 current = glm::make_vec3(&positions[vertex_index].x);
-    return {glm::vec4(glm::min(previous, current), 0.0f), glm::vec4(glm::max(previous, current), 0.0f)};
-}
-
-__device__ Aabb swept_edge_bounds(const float4* previous_positions,
-                                  const float4* positions,
-                                  const EdgeVertexIndices& edge)
-{
-    const Aabb a = swept_vertex_bounds(previous_positions, positions, edge.vertex_a);
-    const Aabb b = swept_vertex_bounds(previous_positions, positions, edge.vertex_b);
-    return {glm::min(a.min_bounds, b.min_bounds), glm::max(a.max_bounds, b.max_bounds)};
-}
-
-__device__ bool overlaps_aabb(const Aabb& left, const Aabb& right)
-{
-    return glm::all(glm::lessThanEqual(glm::vec3(left.min_bounds), glm::vec3(right.max_bounds))) &&
-           glm::all(glm::greaterThanEqual(glm::vec3(left.max_bounds), glm::vec3(right.min_bounds)));
-}
-
-__global__ void detect_body_collision_candidates_kernel(const float4* positions,
-                                                        const float4* previous_positions,
-                                                        std::uint32_t cloth_element_count,
-                                                        const EdgeVertexIndices* cloth_edges,
-                                                        const BvhNode* nodes,
-                                                        const Aabb* body_element_bounds,
-                                                        const CollisionCandidates::Buffers candidates)
-{
-    const std::uint32_t cloth_element_index = blockIdx.x * blockDim.x + threadIdx.x;
-    if (cloth_element_index >= cloth_element_count) {
-        return;
-    }
-
-    Aabb bounds;
-    if (cloth_edges) {
-        bounds = swept_edge_bounds(previous_positions, positions, cloth_edges[cloth_element_index]);
-    } else {
-        bounds = swept_vertex_bounds(previous_positions, positions, cloth_element_index);
-    }
-
-    std::uint32_t node_index_stack[max_bvh_stack_depth];
-    node_index_stack[0] = 0;
-    std::uint32_t stack_count = 1;
-
-    while (stack_count > 0) {
-        const BvhNode& node = nodes[node_index_stack[--stack_count]];
-        if (!overlaps_aabb(bounds, node.bounds)) {
-            continue;
-        }
-
-        // internal node
-        if (node.element_count == 0) {
-            node_index_stack[stack_count++] = node.left_child_index;
-            node_index_stack[stack_count++] = node.right_child_index;
-            continue;
-        }
-
-        // leaf node
-        for (std::uint32_t i = 0; i < node.element_count; ++i) {
-            const std::uint32_t body_element_index = node.first_element_index + i;
-            if (!overlaps_aabb(bounds, body_element_bounds[body_element_index])) {
-                continue;
-            }
-
-            const std::uint32_t candidate_index = atomicAdd(candidates.count, 1u);
-            if (candidate_index < candidates.capacity) {
-                candidates.pairs[candidate_index] = make_uint2(cloth_element_index, body_element_index);
-            }
-        }
-    }
-}
-
-std::uint32_t collect_body_collision_candidates(const float4* previous_positions,
-                                                const float4* positions,
-                                                std::uint32_t cloth_element_count,
-                                                const EdgeVertexIndices* cloth_edges,
-                                                const BvhNode* nodes,
-                                                const Aabb* body_element_bounds,
-                                                CollisionCandidates::Buffers& candidates)
-{
-    if (cloth_element_count == 0) {
-        return 0;
-    }
-
-    // Detect collision candidates
-    while (true) {
-        CUDA_CHECK(cudaMemsetAsync(candidates.count, 0, sizeof(std::uint32_t)));
-
-        detect_body_collision_candidates_kernel<<<block_count(cloth_element_count, block_size), block_size>>>(
-            positions,
-            previous_positions,
-            cloth_element_count,
-            cloth_edges,
-            nodes,
-            body_element_bounds,
-            candidates);
-        CUDA_CHECK(cudaGetLastError());
-
-        std::uint32_t candidate_count;
-        CUDA_CHECK(cudaMemcpy(&candidate_count, candidates.count, sizeof(candidate_count), cudaMemcpyDeviceToHost));
-        if (candidate_count <= candidates.capacity) {
-            return candidate_count;
-        }
-
-        // overflow
-        candidates.resize(candidate_count);
-    }
-}
 
 __device__ glm::vec3 compute_barycentric(const glm::vec3& point, const glm::vec3* triangle)
 {
@@ -252,54 +139,30 @@ __global__ void detect_body_contacts_kernel(const float4* positions,
 }
 }
 
-void collision_culling(const float4* previous_positions, const float4* positions, PdGpuState& state)
-{
-    auto& candidates = *state.body_collision_candidates();
-    const auto& cloth = state.cloth_gpu_state();
-    const auto& character = state.character_gpu_state();
-
-    candidates.edge_edge_count = collect_body_collision_candidates(previous_positions,
-                                                                   positions,
-                                                                   cloth.edge_count(),
-                                                                   cloth.edge_vertex_indices(),
-                                                                   character.edge_bvh().nodes,
-                                                                   character.edge_bvh().edge_bounds,
-                                                                   candidates.edge_edge);
-
-    candidates.vertex_triangle_count = collect_body_collision_candidates(previous_positions,
-                                                                         positions,
-                                                                         cloth.vertex_count(),
-                                                                         nullptr,
-                                                                         character.triangle_bvh().nodes,
-                                                                         character.triangle_bvh().triangle_bounds,
-                                                                         candidates.vertex_triangle);
-}
-
 void detect_body_collisions(const float4* positions, const float4* body_positions, PdGpuState& state)
 {
     const float4* previous_positions = state.cloth_gpu_state().previous_position_buffer();
     collision_culling(previous_positions, positions, state);
 
     auto& constraints = state.constraints().get<ConstraintIndex::BodyCollision>();
-    const auto& candidates = *state.body_collision_candidates();
-    const std::uint32_t candidate_count = candidates.vertex_triangle_count;
-    if (candidate_count == 0) {
+    const auto& vertex_triangle = state.body_collision_candidates()->vertex_triangle;
+    if (vertex_triangle.count == 0) {
         constraints.count = 0;
         return;
     }
 
     // Build body collision constraints
-    constraints.reserve(candidate_count);
-    auto* constraint_count = candidates.vertex_triangle.count;
+    constraints.reserve(vertex_triangle.count);
+    auto* constraint_count = vertex_triangle.count_buffer;
     CUDA_CHECK(cudaMemsetAsync(constraint_count, 0, sizeof(*constraint_count)));
 
-    detect_body_contacts_kernel<<<block_count(candidate_count, block_size), block_size>>>(
+    detect_body_contacts_kernel<<<block_count(vertex_triangle.count, block_size), block_size>>>(
         positions,
         previous_positions,
         body_positions,
         state.character_gpu_state().triangle_bvh().triangle_vertex_indices,
-        candidates.vertex_triangle.pairs,
-        candidate_count,
+        vertex_triangle.pairs,
+        vertex_triangle.count,
         constraints.buffer,
         constraint_count);
     CUDA_CHECK(cudaGetLastError());
