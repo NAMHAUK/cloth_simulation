@@ -17,6 +17,7 @@ struct CollisionCandidateBuffer final
     {
         resize(initial_capacity);
         CUDA_CHECK(cudaMalloc(&count_buffer, sizeof(std::uint32_t)));
+        CUDA_CHECK(cudaStreamCreate(&stream));
     }
 
     CollisionCandidateBuffer(const CollisionCandidateBuffer&) = delete;
@@ -24,6 +25,7 @@ struct CollisionCandidateBuffer final
 
     ~CollisionCandidateBuffer()
     {
+        cudaStreamDestroy(stream);
         cudaFree(pairs);
         cudaFree(count_buffer);
     }
@@ -45,6 +47,7 @@ struct CollisionCandidateBuffer final
     std::uint32_t* count_buffer = nullptr;
     std::uint32_t count = 0;
     std::uint32_t capacity = 0;
+    cudaStream_t stream = nullptr;
 
 private:
     void resize(std::uint32_t new_capacity)

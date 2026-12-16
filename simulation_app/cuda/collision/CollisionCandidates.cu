@@ -98,10 +98,10 @@ void CollisionCandidateBuffer::detect(const float4* previous_positions,
                                       const PdClothGpuState& cloth,
                                       const EdgeBvhBuffers& bvh) const
 {
-    CUDA_CHECK(cudaMemsetAsync(count_buffer, 0, sizeof(*count_buffer)));
+    CUDA_CHECK(cudaMemsetAsync(count_buffer, 0, sizeof(*count_buffer), stream));
 
     const auto edge_count = cloth.edge_count();
-    detect_body_collision_candidates_kernel<<<block_count(edge_count, block_size), block_size>>>(
+    detect_body_collision_candidates_kernel<<<block_count(edge_count, block_size), block_size, 0, stream>>>(
         positions,
         previous_positions,
         edge_count,
@@ -119,18 +119,19 @@ void CollisionCandidateBuffer::detect(const float4* previous_positions,
                                       const PdClothGpuState& cloth,
                                       const TriangleBvhBuffers& bvh) const
 {
-    CUDA_CHECK(cudaMemsetAsync(count_buffer, 0, sizeof(*count_buffer)));
+    CUDA_CHECK(cudaMemsetAsync(count_buffer, 0, sizeof(*count_buffer), stream));
 
     const auto vertex_count = cloth.vertex_count();
-    detect_body_collision_candidates_kernel<<<block_count(vertex_count, block_size), block_size>>>(positions,
-                                                                                                   previous_positions,
-                                                                                                   vertex_count,
-                                                                                                   nullptr,
-                                                                                                   bvh.nodes,
-                                                                                                   bvh.triangle_bounds,
-                                                                                                   pairs,
-                                                                                                   count_buffer,
-                                                                                                   capacity);
+    detect_body_collision_candidates_kernel<<<block_count(vertex_count, block_size), block_size, 0, stream>>>(
+        positions,
+        previous_positions,
+        vertex_count,
+        nullptr,
+        bvh.nodes,
+        bvh.triangle_bounds,
+        pairs,
+        count_buffer,
+        capacity);
     CUDA_CHECK(cudaGetLastError());
 }
 
@@ -144,9 +145,9 @@ void collision_culling(const float4* previous_positions, const float4* positions
 
     // Detect collision candidates
     edge_edge.detect(previous_positions, positions, cloth, character.edge_bvh());
-    edge_edge.read_count();
-
     vertex_triangle.detect(previous_positions, positions, cloth, character.triangle_bvh());
+
+    edge_edge.read_count();
     vertex_triangle.read_count();
 
     // overflow -> resize
