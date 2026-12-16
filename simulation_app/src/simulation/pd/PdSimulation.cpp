@@ -88,7 +88,7 @@ void PdSimulation::rebuild_garment_resources(GarmentLayer changed_layer, QOpenGL
     }
 
     pd_cloth_state_.prepare_normal_buffers(scene_.garments(), cloth_gpu_state_);
-    pd_gpu_state_.prepare_body_collision_candidates();
+    pd_gpu_state_.body_collision_candidates().emplace(pd_cloth_state_.vertex_count() * 8);
 }
 
 void PdSimulation::create_simulation_buffers(QOpenGLFunctions_4_5_Core&)

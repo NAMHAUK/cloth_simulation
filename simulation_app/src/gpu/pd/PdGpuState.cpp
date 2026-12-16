@@ -30,8 +30,6 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
     CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(glm::dvec3) * cloth_gpu_state_.vertex_count()));
     CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(glm::dvec3) * cloth_gpu_state_.vertex_count()));
 
-    CUDA_CHECK(cudaMalloc(&body_collision_count_buffer_, sizeof(std::uint32_t)));
-
     initialize_pd_system(*this);
 }
 
@@ -42,23 +40,6 @@ void PdGpuState::set_rhs(const glm::dvec3* source)
                                source,
                                sizeof(glm::dvec3) * cloth_gpu_state_.vertex_count(),
                                cudaMemcpyDeviceToDevice));
-}
-
-void PdGpuState::prepare_body_collision_candidates()
-{
-    resize_body_collision_candidates(cloth_gpu_state_.vertex_count() * 8);
-    CUDA_CHECK(cudaMalloc(&body_collision_candidates_.count, sizeof(std::uint32_t)));
-    CUDA_CHECK(cudaMemsetAsync(body_collision_candidates_.count, 0, sizeof(std::uint32_t)));
-}
-
-void PdGpuState::resize_body_collision_candidates(std::uint32_t capacity)
-{
-    uint2* pairs = nullptr;
-    CUDA_CHECK(cudaMalloc(&pairs, sizeof(uint2) * capacity));
-    CUDA_CHECK(cudaFree(body_collision_candidates_.pairs));
-
-    body_collision_candidates_.pairs = pairs;
-    body_collision_candidates_.capacity = capacity;
 }
 
 // Accessor
@@ -92,14 +73,9 @@ glm::dvec3* PdGpuState::rhs_buffer() const
     return rhs_buffer_;
 }
 
-const PdGpuState::CollisionCandidateBuffers& PdGpuState::body_collision_candidates() const
+std::optional<CollisionCandidates>& PdGpuState::body_collision_candidates()
 {
     return body_collision_candidates_;
-}
-
-std::uint32_t* PdGpuState::body_collision_count_buffer() const
-{
-    return body_collision_count_buffer_;
 }
 
 // Release
@@ -116,9 +92,6 @@ void PdGpuState::release_simulation_buffers()
 
     inertia_rhs_buffer_ = nullptr;
     rhs_buffer_ = nullptr;
-
-    CUDA_CHECK(cudaFree(body_collision_count_buffer_));
-    body_collision_count_buffer_ = nullptr;
 }
 
 void PdGpuState::release_garment_resources()
@@ -127,9 +100,7 @@ void PdGpuState::release_garment_resources()
     cloth_gpu_state_.release_normal_buffers();
     cloth_gpu_state_.release_edge_indices();
 
-    CUDA_CHECK(cudaFree(body_collision_candidates_.pairs));
-    CUDA_CHECK(cudaFree(body_collision_candidates_.count));
-    body_collision_candidates_ = {};
+    body_collision_candidates_.reset();
 }
 
 void PdGpuState::release()

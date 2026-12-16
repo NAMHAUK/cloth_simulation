@@ -20,6 +20,7 @@ get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 add_executable(simulation_app
     cuda/collision/BvhBounds.cu
     cuda/collision/BvhBounds.h
+    cuda/collision/CollisionCandidates.h
     cuda/collision/CollisionDetection.cu
     cuda/collision/CollisionDetection.h
     cuda/constraints/AttachmentConstraints.cu
