@@ -50,7 +50,7 @@ void ProjectiveDynamicsSolver::solve()
         project_constraints(pd_state_.constraints().get<ConstraintIndex::BodyCollision>(), cloth_buffers.positions);
 
         pd_state_.set_rhs(pd_state_.inertia_rhs_buffer());
-        accumulate_constraint_rhs(pd_state_.constraints(), pd_state_.rhs_buffer(), vertex_count);
+        accumulate_constraint_rhs(pd_state_.constraints(), pd_state_.rhs_buffer());
 
         solve_global(pd_state_, cloth_buffers.positions);
     }

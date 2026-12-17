@@ -1,17 +1,18 @@
 #pragma once
 
+#include "pd/AJacobi.h"
 #include "utils/CudaUtils.h"
 
 #include <cstdint>
 
+class PdConstraints;
 class PdGpuState;
 
 struct PdSystemMatrix
 {   
     // off-diagonal matrix
-    std::int32_t* row_offsets_ptr = nullptr;
-    std::int32_t* col_indices_ptr = nullptr;
-    double* values_ptr = nullptr;
+    CSRMatrix B;
+    AJacobiOperator a_jacobi_operator;
 
     // diagonal matrix
     double* base_D = nullptr;
@@ -22,11 +23,12 @@ struct PdSystemMatrix
     double vBv = 0.0;
     double* vDv = nullptr;
 
+    void apply_constraints(PdConstraints& pd_constraints, std::uint32_t vertex_count);
+
     void release_buffers()
     {
-        CUDA_CHECK(cudaFree(row_offsets_ptr));
-        CUDA_CHECK(cudaFree(col_indices_ptr));
-        CUDA_CHECK(cudaFree(values_ptr));
+        B.release_buffers();
+        a_jacobi_operator.release_buffers();
         CUDA_CHECK(cudaFree(base_D));
         CUDA_CHECK(cudaFree(inverse_D));
         CUDA_CHECK(cudaFree(eigenvector_squares));
