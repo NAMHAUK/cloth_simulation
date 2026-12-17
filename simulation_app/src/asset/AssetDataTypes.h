@@ -51,14 +51,17 @@ struct VertexTriangleAdjacency final
     std::uint32_t triangle_count = 0;
 };
 
-struct MeshEdge final
+struct EdgeVertexIndices final
 {
     std::uint32_t vertex_a = 0;
     std::uint32_t vertex_b = 0;
 
-    bool operator==(const MeshEdge& other) const { return vertex_a == other.vertex_a && vertex_b == other.vertex_b; }
+    bool operator==(const EdgeVertexIndices& other) const
+    {
+        return vertex_a == other.vertex_a && vertex_b == other.vertex_b;
+    }
 
-    bool operator<(const MeshEdge& other) const
+    bool operator<(const EdgeVertexIndices& other) const
     {
         if (vertex_a != other.vertex_a) {
             return vertex_a < other.vertex_a;
@@ -89,7 +92,7 @@ struct CharacterMotion
 
 struct GarmentDistanceConstraints final
 {
-    std::vector<MeshEdge> colorized_edges;
+    std::vector<EdgeVertexIndices> colorized_edges;
     std::vector<ConstraintColorState> color_states;
     std::vector<float> rest_lengths;
 };

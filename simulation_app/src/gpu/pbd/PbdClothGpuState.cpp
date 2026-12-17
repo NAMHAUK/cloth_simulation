@@ -198,7 +198,7 @@ void PbdClothGpuState::create_bvh_buffers(const std::vector<GarmentObject>& garm
     std::vector<TriangleVertexIndices> triangle_vertex_indices;
     triangle_vertex_indices.reserve(cloth_state.element_counts().triangle);
     std::vector<BvhNode> edge_nodes;
-    std::vector<MeshEdge> edges;
+    std::vector<EdgeVertexIndices> edges;
 
     for (const GarmentObject& garment : garments) {
         auto& collision_state = collision_states_[garment.layer];
@@ -211,7 +211,7 @@ void PbdClothGpuState::create_bvh_buffers(const std::vector<GarmentObject>& garm
 
         collision_state.edge_start_index = static_cast<std::uint32_t>(edges.size());
         collision_state.edge_count = static_cast<std::uint32_t>(garment.edge_bvh.edge_vertex_indices.size());
-        for (const MeshEdge& edge : garment.edge_bvh.edge_vertex_indices) {
+        for (const EdgeVertexIndices& edge : garment.edge_bvh.edge_vertex_indices) {
             edges.push_back(
                 {garment_state.vertex_start_index + edge.vertex_a, garment_state.vertex_start_index + edge.vertex_b});
         }
@@ -236,7 +236,10 @@ void PbdClothGpuState::create_bvh_buffers(const std::vector<GarmentObject>& garm
         triangle_vertex_indices.data(),
         GL_STATIC_DRAW,
         gl);
-    buffers_.edge_vertex_indices = create_buffer(byte_size<MeshEdge>(edges.size()), edges.data(), GL_STATIC_DRAW, gl);
+    buffers_.edge_vertex_indices = create_buffer(byte_size<EdgeVertexIndices>(edges.size()),
+                                                 edges.data(),
+                                                 GL_STATIC_DRAW,
+                                                 gl);
     buffers_.triangle_bvh_node = create_buffer(byte_size<BvhNode>(triangle_nodes.size()),
                                                triangle_nodes.data(),
                                                GL_DYNAMIC_DRAW,
@@ -349,7 +352,7 @@ void PbdClothGpuState::create_distance_constraint_buffers(const std::vector<Garm
                                     std::vector<ConstraintColorState>& color_states,
                                     GLuint& vertex_indices_buffer,
                                     GLuint& rest_length_buffer) {
-        std::vector<MeshEdge> edges;
+        std::vector<EdgeVertexIndices> edges;
         std::vector<float> rest_lengths;
         std::size_t color_count = 0;
         for (const GarmentObject& garment : garments) {
@@ -385,7 +388,10 @@ void PbdClothGpuState::create_distance_constraint_buffers(const std::vector<Garm
             color_states.push_back({color_start_index, color_constraint_count});
         }
 
-        vertex_indices_buffer = create_buffer(byte_size<MeshEdge>(edges.size()), edges.data(), GL_STATIC_DRAW, gl);
+        vertex_indices_buffer = create_buffer(byte_size<EdgeVertexIndices>(edges.size()),
+                                              edges.data(),
+                                              GL_STATIC_DRAW,
+                                              gl);
 
         rest_length_buffer = create_buffer(byte_size<float>(rest_lengths.size()),
                                            rest_lengths.data(),

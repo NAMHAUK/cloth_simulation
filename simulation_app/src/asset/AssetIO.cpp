@@ -135,7 +135,7 @@ void validate_motion_asset_file_size(const std::filesystem::path& path, const Ch
 void validate_garment_asset_file_size(const std::filesystem::path& path, const GarmentAssetCounts& counts)
 {
     const auto header_size = sizeof(std::uint32_t) * 8u + sizeof(GarmentCategory) + sizeof(float) * 4u;
-    const auto edge_data_size = sizeof(MeshEdge) + sizeof(float);
+    const auto edge_data_size = sizeof(EdgeVertexIndices) + sizeof(float);
 
     std::uintmax_t expected_file_size = header_size;
     expected_file_size += std::uintmax_t{counts.vertex_count} * sizeof(glm::vec3);

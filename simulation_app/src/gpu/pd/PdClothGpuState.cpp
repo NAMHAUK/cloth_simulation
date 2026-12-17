@@ -37,9 +37,6 @@ void PdClothGpuState::create_simulation_buffers(const std::vector<GarmentObject>
 void PdClothGpuState::prepare_normal_buffers(const std::vector<GarmentObject>& garments,
                                              const ClothGpuState& cloth_state)
 {
-    if (cloth_state.element_counts().vertex == 0) {
-        return;
-    }
     if (cloth_state.element_counts().vertex > simulation_limits::max_vertex_count) {
         throw std::length_error("Cloth vertex count exceeds the simulation limit.");
     }
@@ -59,6 +56,27 @@ void PdClothGpuState::prepare_normal_buffers(const std::vector<GarmentObject>& g
     const MappedMeshBuffers mesh_buffers = shared_buffers.map();
     update_normals(mesh_buffers, vertex_count_, triangle_color_counts_);
     shared_buffers.unmap();
+}
+
+void PdClothGpuState::upload_edge_indices(const std::vector<GarmentObject>& garments, const ClothGpuState& cloth_state)
+{
+    std::vector<EdgeVertexIndices> edges;
+    for (const GarmentObject& garment : garments) {
+        const auto vertex_offset = cloth_state.garment_states()[garment.layer].vertex_start_index;
+        for (const EdgeVertexIndices& edge : garment.edge_bvh.edge_vertex_indices) {
+            edges.push_back({vertex_offset + edge.vertex_a, vertex_offset + edge.vertex_b});
+        }
+    }
+
+    release_edge_indices();
+    if (edges.empty()) {
+        return;
+    }
+
+    const std::size_t bytes = edges.size() * sizeof(EdgeVertexIndices);
+    CUDA_CHECK(cudaMalloc(&edge_vertex_indices_, bytes));
+    CUDA_CHECK(cudaMemcpy(edge_vertex_indices_, edges.data(), bytes, cudaMemcpyHostToDevice));
+    edge_count_ = static_cast<std::uint32_t>(edges.size());
 }
 
 void PdClothGpuState::reset_velocities() const
@@ -88,9 +106,19 @@ const std::vector<std::uint32_t>& PdClothGpuState::triangle_color_counts() const
     return triangle_color_counts_;
 }
 
+const EdgeVertexIndices* PdClothGpuState::edge_vertex_indices() const
+{
+    return edge_vertex_indices_;
+}
+
 std::uint32_t PdClothGpuState::vertex_count() const
 {
     return vertex_count_;
+}
+
+std::uint32_t PdClothGpuState::edge_count() const
+{
+    return edge_count_;
 }
 
 // Release
@@ -112,4 +140,11 @@ void PdClothGpuState::release_normal_buffers()
 
     triangle_color_counts_.clear();
     vertex_count_ = 0;
+}
+
+void PdClothGpuState::release_edge_indices()
+{
+    CUDA_CHECK(cudaFree(edge_vertex_indices_));
+    edge_vertex_indices_ = nullptr;
+    edge_count_ = 0;
 }

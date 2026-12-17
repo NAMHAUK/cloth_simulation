@@ -16,7 +16,7 @@ constexpr std::uint32_t block_size = 256;
 
 __global__ void initialize_bending_constraints_kernel(BendingConstraint* constraints,
                                                       const glm::vec3* rest_positions,
-                                                      const MeshEdge* edges,
+                                                      const EdgeVertexIndices* edges,
                                                       std::uint32_t constraint_count,
                                                       std::uint32_t vertex_offset,
                                                       float weight)
@@ -26,7 +26,7 @@ __global__ void initialize_bending_constraints_kernel(BendingConstraint* constra
         return;
     }
 
-    const MeshEdge edge = edges[index];
+    const EdgeVertexIndices edge = edges[index];
     BendingConstraint& constraint = constraints[index];
     constraint = BendingConstraint{};
     constraint.vertex_indices[0] = edge.vertex_a + vertex_offset;
@@ -73,7 +73,7 @@ void initialize_constraints(BendingConstraint* constraints,
         const auto constraint_count = garment.mesh.bending_constraints.colorized_edges.size();
 
         thrust::device_vector<glm::vec3> rest_positions(garment.mesh.vertex_positions);
-        thrust::device_vector<MeshEdge> edges(garment.mesh.bending_constraints.colorized_edges);
+        thrust::device_vector<EdgeVertexIndices> edges(garment.mesh.bending_constraints.colorized_edges);
 
         initialize_bending_constraints_kernel<<<block_count(constraint_count, block_size), block_size>>>(
             constraints + constraint_offset,

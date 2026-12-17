@@ -10,6 +10,7 @@ namespace {
 constexpr std::uint32_t block_size = 256;
 
 __global__ void interpolate_character_positions_kernel(float4* positions,
+                                                       float4* previous_positions,
                                                        const float4* current_frame,
                                                        const float4* next_frame,
                                                        std::uint32_t vertex_count,
@@ -19,6 +20,8 @@ __global__ void interpolate_character_positions_kernel(float4* positions,
     if (index >= vertex_count) {
         return;
     }
+
+    previous_positions[index] = positions[index];
 
     const float4 current = current_frame[index];
     const float4 next = next_frame[index];
@@ -40,6 +43,7 @@ void interpolate_character_positions(float4* positions,
 
     interpolate_character_positions_kernel<<<block_count(vertex_count, block_size), block_size>>>(
         positions,
+        character_state.previous_position_buffer(),
         animation_positions + std::size_t{frame_index} * vertex_count,
         animation_positions + std::size_t{next_frame_index} * vertex_count,
         vertex_count,

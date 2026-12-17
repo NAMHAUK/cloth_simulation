@@ -30,7 +30,7 @@ private:
 
     struct LabeledEdge final
     {
-        MeshEdge edge;
+        EdgeVertexIndices edge;
         std::uint8_t part_label = 0;
     };
 

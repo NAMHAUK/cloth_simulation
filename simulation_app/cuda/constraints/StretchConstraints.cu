@@ -18,7 +18,7 @@ constexpr float max_stretch_ratio = 1.03f;
 
 __global__ void initialize_stretch_constraints_kernel(StretchConstraint* constraints,
                                                       const glm::vec3* rest_positions,
-                                                      const MeshEdge* edges,
+                                                      const EdgeVertexIndices* edges,
                                                       const float* rest_lengths,
                                                       std::uint32_t constraint_count,
                                                       std::uint32_t vertex_offset,
@@ -29,7 +29,7 @@ __global__ void initialize_stretch_constraints_kernel(StretchConstraint* constra
         return;
     }
 
-    const MeshEdge edge = edges[index];
+    const EdgeVertexIndices edge = edges[index];
     StretchConstraint& constraint = constraints[index];
     
     constraint = StretchConstraint{};
@@ -83,7 +83,7 @@ void initialize_constraints(StretchConstraint* constraints,
         const auto constraint_count = stretch.colorized_edges.size();
 
         thrust::device_vector<glm::vec3> rest_positions(mesh.vertex_positions);
-        thrust::device_vector<MeshEdge> edges(stretch.colorized_edges);
+        thrust::device_vector<EdgeVertexIndices> edges(stretch.colorized_edges);
         thrust::device_vector<float> rest_lengths(stretch.rest_lengths);
 
         initialize_stretch_constraints_kernel<<<block_count(constraint_count, block_size), block_size>>>(

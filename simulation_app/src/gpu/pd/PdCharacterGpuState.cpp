@@ -17,6 +17,9 @@ void PdCharacterGpuState::initialize(const SceneState& scene, const CharacterGpu
                                     character_state.buffer_set().vertex_normal,
                                     character_state.buffer_set().triangle_vertex_indices);
 
+    CUDA_CHECK(cudaMalloc(&previous_position_buffer_, sizeof(float4) * vertex_count_));
+
+    // Triangle BVH
     const TriangleBvh& body_triangle_bvh = scene.default_body_triangle_bvh();
     triangle_bvh_.level_offsets = body_triangle_bvh.level_offsets;
 
@@ -32,6 +35,24 @@ void PdCharacterGpuState::initialize(const SceneState& scene, const CharacterGpu
                           cudaMemcpyHostToDevice));
 
     CUDA_CHECK(cudaMalloc(&triangle_bvh_.triangle_bounds, sizeof(Aabb) * body_triangle_bvh.leaf_element_count()));
+
+    // Edge BVH
+    const EdgeBvh& body_edge_bvh = scene.default_body_edge_bvh();
+    edge_bvh_.level_offsets = body_edge_bvh.level_offsets;
+
+    const std::size_t edge_node_bytes = sizeof(BvhNode) * body_edge_bvh.nodes.size();
+    CUDA_CHECK(cudaMalloc(&edge_bvh_.nodes, edge_node_bytes));
+    CUDA_CHECK(cudaMemcpy(edge_bvh_.nodes, body_edge_bvh.nodes.data(), edge_node_bytes, cudaMemcpyHostToDevice));
+
+    const std::size_t edge_count = body_edge_bvh.edge_vertex_indices.size();
+    const std::size_t edge_index_bytes = sizeof(EdgeVertexIndices) * edge_count;
+    CUDA_CHECK(cudaMalloc(&edge_bvh_.edge_vertex_indices, edge_index_bytes));
+    CUDA_CHECK(cudaMemcpy(edge_bvh_.edge_vertex_indices,
+                          body_edge_bvh.edge_vertex_indices.data(),
+                          edge_index_bytes,
+                          cudaMemcpyHostToDevice));
+
+    CUDA_CHECK(cudaMalloc(&edge_bvh_.edge_bounds, sizeof(Aabb) * edge_count));
 }
 
 // Motion
@@ -52,9 +73,19 @@ const float4* PdCharacterGpuState::animation_position_buffer() const
     return animation_position_buffer_;
 }
 
+float4* PdCharacterGpuState::previous_position_buffer() const
+{
+    return previous_position_buffer_;
+}
+
 const TriangleBvhBuffers& PdCharacterGpuState::triangle_bvh() const
 {
     return triangle_bvh_;
+}
+
+const EdgeBvhBuffers& PdCharacterGpuState::edge_bvh() const
+{
+    return edge_bvh_;
 }
 
 std::uint32_t PdCharacterGpuState::vertex_count() const
@@ -72,7 +103,14 @@ void PdCharacterGpuState::release()
     CUDA_CHECK(cudaFree(triangle_bvh_.triangle_bounds));
     triangle_bvh_ = {};
 
+    CUDA_CHECK(cudaFree(edge_bvh_.nodes));
+    CUDA_CHECK(cudaFree(edge_bvh_.edge_vertex_indices));
+    CUDA_CHECK(cudaFree(edge_bvh_.edge_bounds));
+    edge_bvh_ = {};
+
     CUDA_CHECK(cudaFree(animation_position_buffer_));
     animation_position_buffer_ = nullptr;
+    CUDA_CHECK(cudaFree(previous_position_buffer_));
+    previous_position_buffer_ = nullptr;
     vertex_count_ = 0;
 }
