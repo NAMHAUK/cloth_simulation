@@ -20,10 +20,13 @@ get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 add_executable(simulation_app
     cuda/collision/BvhBounds.cu
     cuda/collision/BvhBounds.h
+    cuda/collision/CCD.cu
+    cuda/collision/CCD.h
     cuda/collision/CollisionCandidates.cu
     cuda/collision/CollisionCandidates.h
     cuda/collision/CollisionDetection.cu
     cuda/collision/CollisionDetection.h
+    cuda/collision/TOI.cuh
     cuda/constraints/AttachmentConstraints.cu
     cuda/constraints/AttachmentConstraints.h
     cuda/constraints/BendingConstraints.cu
@@ -239,7 +242,7 @@ target_include_directories(garment_converter PRIVATE
 )
 
 if(MSVC)
-    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CollisionCandidates.cu cuda/collision/CollisionDetection.cu cuda/pd/AJacobi.cu cuda/pd/Chebyshev.cu cuda/pd/CSRMatrix.cu cuda/pd/PdGlobalSolve.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
+    set_source_files_properties(cuda/mesh/ClothMass.cu cuda/collision/CCD.cu cuda/collision/CollisionCandidates.cu cuda/collision/CollisionDetection.cu cuda/pd/AJacobi.cu cuda/pd/Chebyshev.cu cuda/pd/CSRMatrix.cu cuda/pd/PdGlobalSolve.cu cuda/pd/PdRhs.cu cuda/pd/PdSystemMatrix.cu cuda/constraints/StretchConstraints.cu cuda/constraints/BendingConstraints.cu cuda/constraints/AttachmentConstraints.cu cuda/constraints/GroundConstraints.cu cuda/constraints/BodyCollisionConstraints.cu cuda/mesh/GarmentPrefit.cu PROPERTIES
         COMPILE_OPTIONS "-Xcompiler=/Zc:preprocessor;-Xcompiler=/Zc:__cplusplus;-Xcompiler=/permissive-"
     )
     target_compile_options(simulation_app PRIVATE
