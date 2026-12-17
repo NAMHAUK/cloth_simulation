@@ -20,3 +20,12 @@ inline void check_cuda_errors(cudaError_t result, const char* call, const char* 
 }
 
 #define CUDA_CHECK(call) check_cuda_errors((call), #call, __FILE__, __LINE__)
+
+template <typename T>
+inline T read_gpu_scalar(const T* gpu_value)
+{
+    T value;
+    CUDA_CHECK(cudaMemcpy(&value, gpu_value, sizeof(value), cudaMemcpyDeviceToHost));
+
+    return value;
+}

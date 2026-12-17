@@ -2,14 +2,13 @@
 #include "gpu/common/ClothGpuState.h"
 #include "pd/PdSystemMatrix.h"
 #include "utils/CudaUtils.h"
-#include "utils/CudssUtils.h"
 
 #include <cuda_runtime.h>
 
 // Initialization
 void PdGpuState::initialize(float dt)
 {
-    inv_dt_squared_ = 1.0f / (dt * dt);
+    inv_dt_squared_ = 1.0 / (static_cast<double>(dt) * dt);
 }
 
 void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, const ClothGpuState& cloth_state)
@@ -22,8 +21,13 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     constraints_.initialize(garments, cloth_state);
 
-    CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
-    CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(float) * 3 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.base_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.inverse_D, sizeof(double) * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&system_matrix_.vDv, sizeof(double)));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.positions, sizeof(glm::dvec3) * 2 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&jacobi_buffers_.residual_squared, sizeof(double)));
+    CUDA_CHECK(cudaMalloc(&inertia_rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));
+    CUDA_CHECK(cudaMalloc(&rhs_buffer_, sizeof(double) * 3 * cloth_gpu_state_.vertex_count()));
 
     resize_body_collision_candidates(cloth_gpu_state_.vertex_count() * 8);
     CUDA_CHECK(cudaMalloc(&body_collision_candidates_.count, sizeof(std::uint32_t)));
@@ -31,15 +35,15 @@ void PdGpuState::prepare_system(const std::vector<GarmentObject>& garments, cons
 
     CUDA_CHECK(cudaMalloc(&body_collision_count_buffer_, sizeof(std::uint32_t)));
 
-    update_pd_system(*this);
+    initialize_pd_system(*this);
 }
 
 // Setter
-void PdGpuState::set_rhs(const float* source)
+void PdGpuState::set_rhs(const double* source)
 {
     CUDA_CHECK(cudaMemcpyAsync(rhs_buffer_,
                                source,
-                               sizeof(float) * 3 * cloth_gpu_state_.vertex_count(),
+                               sizeof(double) * 3 * cloth_gpu_state_.vertex_count(),
                                cudaMemcpyDeviceToDevice));
 }
 
@@ -74,17 +78,12 @@ PdConstraints& PdGpuState::constraints()
     return constraints_;
 }
 
-const CudssSystem& PdGpuState::system_matrix() const
-{
-    return system_matrix_;
-}
-
-float* PdGpuState::inertia_rhs_buffer() const
+double* PdGpuState::inertia_rhs_buffer() const
 {
     return inertia_rhs_buffer_;
 }
 
-float* PdGpuState::rhs_buffer() const
+double* PdGpuState::rhs_buffer() const
 {
     return rhs_buffer_;
 }
@@ -105,24 +104,20 @@ void PdGpuState::release_simulation_buffers()
     cloth_gpu_state_.release_simulation_buffers();
     constraints_.release_buffers();
 
-    system_matrix_.release();
-
-    CUDA_CHECK(cudaFree(system_matrix_csr_.row_offsets_ptr));
-    CUDA_CHECK(cudaFree(system_matrix_csr_.col_indices_ptr));
-    CUDA_CHECK(cudaFree(system_matrix_csr_.values_ptr));
-    system_matrix_csr_ = {};
+    system_matrix_.release_buffers();
+    jacobi_buffers_.release_buffers();
 
     CUDA_CHECK(cudaFree(inertia_rhs_buffer_));
-    inertia_rhs_buffer_ = nullptr;
-
     CUDA_CHECK(cudaFree(rhs_buffer_));
+
+    inertia_rhs_buffer_ = nullptr;
     rhs_buffer_ = nullptr;
 
     CUDA_CHECK(cudaFree(body_collision_candidates_.pairs));
     CUDA_CHECK(cudaFree(body_collision_candidates_.count));
-    body_collision_candidates_ = {};
-
     CUDA_CHECK(cudaFree(body_collision_count_buffer_));
+
+    body_collision_candidates_ = {};
     body_collision_count_buffer_ = nullptr;
 }
 

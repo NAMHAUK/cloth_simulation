@@ -3,8 +3,8 @@
 #include "gpu/pd/PdCharacterGpuState.h"
 #include "gpu/pd/PdClothGpuState.h"
 #include "gpu/pd/PdConstraints.h"
+#include "pd/PdGlobalSolve.h"
 #include "pd/PdSystemMatrix.h"
-#include "utils/CudssUtils.h"
 
 #include <cstdint>
 #include <vector>
@@ -37,10 +37,9 @@ public:
     const PdClothGpuState& cloth_gpu_state() const;
 
     PdConstraints& constraints();
-    const CudssSystem& system_matrix() const;
-    float* inertia_rhs_buffer() const;
-    float* rhs_buffer() const;
-    void set_rhs(const float* source);
+    double* inertia_rhs_buffer() const;
+    double* rhs_buffer() const;
+    void set_rhs(const double* source);
 
     const CollisionCandidateBuffers& body_collision_candidates() const;
     std::uint32_t* body_collision_count_buffer() const;
@@ -50,18 +49,20 @@ public:
     void release();
 
 private:
+    friend void initialize_pd_system(PdGpuState& state);
     friend void update_pd_system(PdGpuState& state);
+    friend void solve_global(PdGpuState& state, float4* positions);
 
     PdCharacterGpuState character_gpu_state_;
     PdClothGpuState cloth_gpu_state_;
-    float inv_dt_squared_ = 0.0f;
+    double inv_dt_squared_ = 0.0;
 
     PdConstraints constraints_;
 
-    CudssSystem system_matrix_;
-    CsrMatrix system_matrix_csr_;
-    float* inertia_rhs_buffer_ = nullptr;
-    float* rhs_buffer_ = nullptr;
+    PdSystemMatrix system_matrix_;
+    JacobiBuffers jacobi_buffers_;
+    double* inertia_rhs_buffer_ = nullptr;
+    double* rhs_buffer_ = nullptr;
 
     CollisionCandidateBuffers body_collision_candidates_;
     std::uint32_t* body_collision_count_buffer_ = nullptr;

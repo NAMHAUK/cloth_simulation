@@ -19,7 +19,7 @@ ProjectiveDynamicsSolver::ProjectiveDynamicsSolver(PdGpuState& pd_state, const S
       gravity_(params.gravity),
       dt_(dt),
       velocity_damping_(std::pow(params.pd.velocity_damping, 1.0f / static_cast<float>(params.pd.substep_count))),
-      inv_dt_squared_(1.0f / (dt * dt)),
+      inv_dt_squared_(1.0 / dt / dt),
       iteration_count_(params.pd.iteration_count)
 {}
 
@@ -52,7 +52,7 @@ void ProjectiveDynamicsSolver::solve()
         pd_state_.set_rhs(pd_state_.inertia_rhs_buffer());
         accumulate_constraint_rhs(pd_state_.constraints(), pd_state_.rhs_buffer(), vertex_count);
 
-        solve_global(pd_state_.system_matrix(), pd_state_.rhs_buffer(), cloth_buffers.positions, vertex_count);
+        solve_global(pd_state_, cloth_buffers.positions);
     }
 
     update_cloth_velocities(cloth_buffers.positions, cloth_state, dt_);

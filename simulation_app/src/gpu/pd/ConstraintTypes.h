@@ -12,7 +12,7 @@ struct StretchConstraint
 
     float A[matrix_row_count][vertex_count]{};
     float B[matrix_row_count][projection_vector_count]{};
-    float rhs_matrix[vertex_count][projection_vector_count]{};
+    double rhs_matrix[vertex_count][projection_vector_count]{};
     float3 p[projection_vector_count]{};
     std::uint32_t vertex_indices[vertex_count]{};
     float weight = 0.0f;
@@ -28,7 +28,7 @@ struct BendingConstraint
 
     float A[matrix_row_count][vertex_count]{};
     float B[matrix_row_count][projection_vector_count]{};
-    float rhs_matrix[vertex_count][projection_vector_count]{};
+    double rhs_matrix[vertex_count][projection_vector_count]{};
     float3 p[projection_vector_count]{};
     std::uint32_t vertex_indices[vertex_count]{};
     float weight = 0.0f;
@@ -44,7 +44,7 @@ struct AttachmentConstraint
 
     float A[matrix_row_count][vertex_count]{};
     float B[matrix_row_count][projection_vector_count]{};
-    float rhs_matrix[vertex_count][projection_vector_count]{};
+    double rhs_matrix[vertex_count][projection_vector_count]{};
     float3 p[projection_vector_count]{};
     std::uint32_t vertex_indices[vertex_count]{};
     float weight = 0.0f;
@@ -61,7 +61,7 @@ struct GroundConstraint
 
     float A[matrix_row_count][vertex_count]{};
     float B[matrix_row_count][projection_vector_count]{};
-    float rhs_matrix[vertex_count][projection_vector_count]{};
+    double rhs_matrix[vertex_count][projection_vector_count]{};
     float3 p[projection_vector_count]{};
     std::uint32_t vertex_indices[vertex_count]{};
     float weight = 1.0f;
@@ -75,7 +75,7 @@ struct BodyCollisionConstraint
 
     float A[matrix_row_count][vertex_count]{};
     float B[matrix_row_count][projection_vector_count]{};
-    float rhs_matrix[vertex_count][projection_vector_count]{};
+    double rhs_matrix[vertex_count][projection_vector_count]{};
     float3 p[projection_vector_count]{};
     std::uint32_t vertex_indices[vertex_count]{};
     float weight = 0.0f;

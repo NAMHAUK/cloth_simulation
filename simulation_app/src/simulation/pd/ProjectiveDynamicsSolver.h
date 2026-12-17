@@ -18,7 +18,7 @@ private:
     PdGpuState& pd_state_;
     const float gravity_;
     const float dt_;
-    const float inv_dt_squared_;
+    const double inv_dt_squared_;
     const float velocity_damping_;
     const std::uint32_t iteration_count_;
 };

@@ -23,10 +23,10 @@ __global__ void compute_constraint_rhs_matrices_kernel(Constraint* constraints, 
     // rhs_matrix[row, column] = weight * (Aᵀ[row, :]·B[:, column])
     for (std::uint32_t row = 0; row < constraint.vertex_count; ++row) {
         for (std::uint32_t column = 0; column < constraint.projection_vector_count; ++column) {
-            float value = 0.0f;
+            double value = 0.0;
 
             for (std::uint32_t k = 0; k < constraint.matrix_row_count; ++k) {
-                value += constraint.A[k][row] * constraint.B[k][column];
+                value += static_cast<double>(constraint.A[k][row]) * constraint.B[k][column];
             }
 
             constraint.rhs_matrix[row][column] = constraint.weight * value;
@@ -34,11 +34,11 @@ __global__ void compute_constraint_rhs_matrices_kernel(Constraint* constraints, 
     }
 }
 
-__global__ void compute_inertia_rhs_kernel(float* rhs,
+__global__ void compute_inertia_rhs_kernel(double* rhs,
                                            const float* masses,
                                            const float4* predicted_positions,
                                            std::uint32_t vertex_count,
-                                           float inv_dt_squared)
+                                           double inv_dt_squared)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= vertex_count) {
@@ -46,12 +46,12 @@ __global__ void compute_inertia_rhs_kernel(float* rhs,
     }
 
     // rhs_i = (m_i / h^2) * s_i
-    const float coefficient = masses[index] * inv_dt_squared;
+    const double coefficient = masses[index] * inv_dt_squared;
     const float4 position = predicted_positions[index];
 
-    float* rhs_x = rhs;
-    float* rhs_y = rhs + vertex_count;
-    float* rhs_z = rhs + 2 * vertex_count;
+    double* rhs_x = rhs;
+    double* rhs_y = rhs + vertex_count;
+    double* rhs_z = rhs + 2 * vertex_count;
 
     rhs_x[index] = coefficient * position.x;
     rhs_y[index] = coefficient * position.y;
@@ -61,7 +61,7 @@ __global__ void compute_inertia_rhs_kernel(float* rhs,
 template <typename Constraint>
 __global__ void accumulate_constraint_rhs_kernel(const Constraint* constraints,
                                                  std::uint32_t constraint_count,
-                                                 float* rhs,
+                                                 double* rhs,
                                                  std::uint32_t vertex_count)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
@@ -71,17 +71,17 @@ __global__ void accumulate_constraint_rhs_kernel(const Constraint* constraints,
 
     const Constraint& constraint = constraints[index];
 
-    float* rhs_x = rhs;
-    float* rhs_y = rhs + vertex_count;
-    float* rhs_z = rhs + 2 * vertex_count;
+    double* rhs_x = rhs;
+    double* rhs_y = rhs + vertex_count;
+    double* rhs_z = rhs + 2 * vertex_count;
 
     // rhs_matrix = w · A^T · B
     // rhs += sum (w · S^T · A^T · B · p)
     for (std::uint32_t row = 0; row < constraint.vertex_count; ++row) {
-        float3 rhs_value = make_float3(0.0f, 0.0f, 0.0f);
+        double3 rhs_value = make_double3(0.0, 0.0, 0.0);
 
         for (std::uint32_t column = 0; column < constraint.projection_vector_count; ++column) {
-            const float coefficient = constraint.rhs_matrix[row][column];
+            const double coefficient = constraint.rhs_matrix[row][column];
             const float3 p = constraint.p[column];
 
             rhs_value.x += coefficient * p.x;
@@ -107,10 +107,10 @@ void compute_constraint_rhs_matrices(PdConstraints& constraints)
     });
 }
 
-void compute_inertia_rhs(float* rhs,
+void compute_inertia_rhs(double* rhs,
                          const float4* predicted_positions,
                          const PdClothGpuState& cloth_state,
-                         float inv_dt_squared)
+                         double inv_dt_squared)
 {
     const std::uint32_t vertex_count = cloth_state.vertex_count();
     compute_inertia_rhs_kernel<<<block_count(vertex_count, block_size), block_size>>>(rhs,
@@ -121,7 +121,7 @@ void compute_inertia_rhs(float* rhs,
     CUDA_CHECK(cudaGetLastError());
 }
 
-void accumulate_constraint_rhs(PdConstraints& constraints, float* rhs, std::uint32_t vertex_count)
+void accumulate_constraint_rhs(PdConstraints& constraints, double* rhs, std::uint32_t vertex_count)
 {
     constraints.execute_each([rhs, vertex_count](const auto& constraint_set) {
         accumulate_constraint_rhs_kernel<<<block_count(constraint_set.count, block_size), block_size>>>(
