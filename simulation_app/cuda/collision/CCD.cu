@@ -1,5 +1,6 @@
 #include "asset/AssetDataTypes.h"
 #include "collision/CCD.h"
+#include "collision/CollisionCandidates.h"
 #include "utils/CudaUtils.h"
 
 #include <cuda/atomic>
@@ -9,6 +10,7 @@
 #include <thrust/device_vector.h>
 
 namespace {
+constexpr std::uint32_t block_size = 128;
 constexpr double no_coplanarity_time = -1.0;
 constexpr double linear_toi_scale = 0.8;
 constexpr double distance_tolerance = 1e-5;
@@ -171,15 +173,15 @@ __device__ bool is_projection_inside_triangle(const glm::dvec3& ab,
     return area_abp >= 0.0 && area_cap >= 0.0 && area_abp + area_cap <= glm::dot(normal, normal);
 }
 
-__device__ double find_toi(const glm::dvec3& p_t0,
-                           const glm::dvec3& a_t0,
-                           const glm::dvec3& b_t0,
-                           const glm::dvec3& c_t0,
-                           const glm::dvec3& p_t1,
-                           const glm::dvec3& a_t1,
-                           const glm::dvec3& b_t1,
-                           const glm::dvec3& c_t1,
-                           bool is_triangle_fixed)
+__device__ double find_vertex_triangle_toi(const glm::dvec3& p_t0,
+                                           const glm::dvec3& a_t0,
+                                           const glm::dvec3& b_t0,
+                                           const glm::dvec3& c_t0,
+                                           const glm::dvec3& p_t1,
+                                           const glm::dvec3& a_t1,
+                                           const glm::dvec3& b_t1,
+                                           const glm::dvec3& c_t1,
+                                           bool is_triangle_fixed)
 {
     const glm::dvec3 ap = p_t0 - a_t0;
     const glm::dvec3 ab = b_t0 - a_t0;
@@ -222,14 +224,78 @@ __device__ double find_toi(const glm::dvec3& p_t0,
     return is_projection_inside_triangle(ab_t, ac_t, ap_t, glm::cross(ab_t, ac_t)) ? time : 1.0;
 }
 
-__global__ void ccd_kernel(const uint2* candidates,
-                           std::uint32_t candidate_count,
-                           const float4* cloth_positions_t0,
-                           const float4* cloth_positions_t1,
-                           const float4* body_positions_t0,
-                           const float4* body_positions_t1,
-                           const TriangleVertexIndices* triangle_vertex_indices,
-                           double* toi)
+__device__ bool is_within_both_edges(const glm::dvec3& ea_vec, const glm::dvec3& eb_vec, const glm::dvec3& ea0_eb0_vec)
+{
+    const glm::dvec3 normal = glm::cross(ea_vec, eb_vec);
+    const double normal_squared = glm::dot(normal, normal);
+    if (normal_squared == 0.0) {
+        return false;
+    }
+
+    const glm::dvec3 normal_cross_offset = glm::cross(normal, ea0_eb0_vec);
+    const double scaled_ea_parameter = glm::dot(eb_vec, normal_cross_offset);
+    const double scaled_eb_parameter = glm::dot(ea_vec, normal_cross_offset);
+
+    const bool is_on_ea = 0.0 <= scaled_ea_parameter && scaled_ea_parameter <= normal_squared;
+    const bool is_on_eb = 0.0 <= scaled_eb_parameter && scaled_eb_parameter <= normal_squared;
+
+    return is_on_ea && is_on_eb;
+}
+
+__device__ double find_edge_edge_toi(const glm::dvec3& ea0_t0,
+                                     const glm::dvec3& ea1_t0,
+                                     const glm::dvec3& eb0_t0,
+                                     const glm::dvec3& eb1_t0,
+                                     const glm::dvec3& ea0_t1,
+                                     const glm::dvec3& ea1_t1,
+                                     const glm::dvec3& eb0_t1,
+                                     const glm::dvec3& eb1_t1)
+{
+    const glm::dvec3 ea_vec = ea1_t0 - ea0_t0;
+    const glm::dvec3 eb_vec = eb1_t0 - eb0_t0;
+    const glm::dvec3 ea0_eb0_vec = eb0_t0 - ea0_t0;
+    const glm::dvec3 ea_vec_delta = (ea1_t1 - ea0_t1) - ea_vec;
+    const glm::dvec3 eb_vec_delta = (eb1_t1 - eb0_t1) - eb_vec;
+    const glm::dvec3 ea0_eb0_vec_delta = (eb0_t1 - eb0_t0) - (ea0_t1 - ea0_t0);
+
+    const glm::dvec3 normal = glm::cross(ea_vec, eb_vec);
+    const glm::dvec3 linear_normal = glm::cross(ea_vec_delta, eb_vec) + glm::cross(ea_vec, eb_vec_delta);
+    const glm::dvec3 quadratic_normal = glm::cross(ea_vec_delta, eb_vec_delta);
+
+    const double A = glm::dot(ea0_eb0_vec_delta, quadratic_normal);
+    const double B = glm::dot(ea0_eb0_vec, quadratic_normal) + glm::dot(ea0_eb0_vec_delta, linear_normal);
+    const double C = glm::dot(ea0_eb0_vec, linear_normal) + glm::dot(ea0_eb0_vec_delta, normal);
+    const double D = glm::dot(ea0_eb0_vec, normal);
+
+    double time = find_coplanarity_time(A, B, C, D, normal);
+    if (time == no_coplanarity_time) {
+        return 1.0;
+    }
+
+    const glm::dvec3 ea_vec_t = ea_vec + time * ea_vec_delta;
+    const glm::dvec3 eb_vec_t = eb_vec + time * eb_vec_delta;
+    const glm::dvec3 ea0_eb0_vec_t = ea0_eb0_vec + time * ea0_eb0_vec_delta;
+
+    if (A == 0.0 && B == 0.0) {
+        time *= linear_toi_scale;
+    }
+    return is_within_both_edges(ea_vec_t, eb_vec_t, ea0_eb0_vec_t) ? time : 1.0;
+}
+
+__device__ glm::dvec3 position(float4 p)
+{
+    return glm::dvec3(p.x, p.y, p.z);
+}
+
+__global__ void vertex_triangle_ccd_kernel(const uint2* candidates,
+                                           std::uint32_t candidate_count,
+                                           const float4* cloth_positions_t0,
+                                           const float4* cloth_positions_t1,
+                                           const float4* body_positions_t0,
+                                           const float4* body_positions_t1,
+                                           const TriangleVertexIndices* triangle_vertex_indices,
+                                           double* toi,
+                                           bool is_body_fixed)
 {
     const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
     if (index >= candidate_count) {
@@ -238,50 +304,111 @@ __global__ void ccd_kernel(const uint2* candidates,
 
     const uint2 pair = candidates[index];
     const TriangleVertexIndices vertices = triangle_vertex_indices[pair.y];
-    const auto position = [](float4 p) { return glm::dvec3(p.x, p.y, p.z); };
+
     const glm::dvec3 a_t0 = position(body_positions_t0[vertices.a]);
     const glm::dvec3 b_t0 = position(body_positions_t0[vertices.b]);
     const glm::dvec3 c_t0 = position(body_positions_t0[vertices.c]);
 
-    const bool is_triangle_fixed = body_positions_t0 == body_positions_t1;
-    const double candidate_toi = find_toi(position(cloth_positions_t0[pair.x]),
-                                          a_t0,
-                                          b_t0,
-                                          c_t0,
-                                          position(cloth_positions_t1[pair.x]),
-                                          is_triangle_fixed ? a_t0 : position(body_positions_t1[vertices.a]),
-                                          is_triangle_fixed ? b_t0 : position(body_positions_t1[vertices.b]),
-                                          is_triangle_fixed ? c_t0 : position(body_positions_t1[vertices.c]),
-                                          is_triangle_fixed);
+    const double candidate_toi = find_vertex_triangle_toi(
+        position(cloth_positions_t0[pair.x]),
+        a_t0,
+        b_t0,
+        c_t0,
+        position(cloth_positions_t1[pair.x]),
+        is_body_fixed ? a_t0 : position(body_positions_t1[vertices.a]),
+        is_body_fixed ? b_t0 : position(body_positions_t1[vertices.b]),
+        is_body_fixed ? c_t0 : position(body_positions_t1[vertices.c]),
+        is_body_fixed);
+
+    if (candidate_toi < 1.0) {
+        cuda::atomic_ref<double, cuda::thread_scope_device>(*toi).fetch_min(candidate_toi, cuda::memory_order_relaxed);
+    }
+}
+
+__global__ void edge_edge_ccd_kernel(const uint2* candidates,
+                                     std::uint32_t candidate_count,
+                                     const float4* cloth_positions_t0,
+                                     const float4* cloth_positions_t1,
+                                     const float4* body_positions_t0,
+                                     const float4* body_positions_t1,
+                                     const EdgeVertexIndices* cloth_edges,
+                                     const EdgeVertexIndices* body_edges,
+                                     double* toi,
+                                     bool is_body_fixed)
+{
+    const std::uint32_t index = blockIdx.x * blockDim.x + threadIdx.x;
+    if (index >= candidate_count) {
+        return;
+    }
+
+    const uint2 pair = candidates[index];
+    const EdgeVertexIndices cloth_edge = cloth_edges[pair.x];
+    const EdgeVertexIndices body_edge = body_edges[pair.y];
+
+    const glm::dvec3 eb0_t0 = position(body_positions_t0[body_edge.vertex_a]);
+    const glm::dvec3 eb1_t0 = position(body_positions_t0[body_edge.vertex_b]);
+
+    const double candidate_toi = find_edge_edge_toi(
+        position(cloth_positions_t0[cloth_edge.vertex_a]),
+        position(cloth_positions_t0[cloth_edge.vertex_b]),
+        eb0_t0,
+        eb1_t0,
+        position(cloth_positions_t1[cloth_edge.vertex_a]),
+        position(cloth_positions_t1[cloth_edge.vertex_b]),
+        is_body_fixed ? eb0_t0 : position(body_positions_t1[body_edge.vertex_a]),
+        is_body_fixed ? eb1_t0 : position(body_positions_t1[body_edge.vertex_b]));
+
     if (candidate_toi < 1.0) {
         cuda::atomic_ref<double, cuda::thread_scope_device>(*toi).fetch_min(candidate_toi, cuda::memory_order_relaxed);
     }
 }
 }
 
-double ccd(const uint2* candidates,
-           std::uint32_t candidate_count,
+double ccd(const CollisionCandidates& candidates,
            const float4* cloth_positions_t0,
            const float4* cloth_positions_t1,
            const float4* body_positions_t0,
            const float4* body_positions_t1,
-           const TriangleVertexIndices* triangle_indices)
+           const TriangleVertexIndices* triangle_indices,
+           const EdgeVertexIndices* cloth_edges,
+           const EdgeVertexIndices* body_edges)
 {
-    if (candidate_count == 0) {
+    if (candidates.vertex_triangle.count == 0 && candidates.edge_edge.count == 0) {
         return 1.0;
     }
 
-    constexpr std::uint32_t block_size = 128;
+    const bool is_body_fixed = body_positions_t0 == body_positions_t1;
     thrust::device_vector<double> toi(1, 1.0);
-    ccd_kernel<<<block_count(candidate_count, block_size), block_size>>>(candidates,
-                                                                         candidate_count,
-                                                                         cloth_positions_t0,
-                                                                         cloth_positions_t1,
-                                                                         body_positions_t0,
-                                                                         body_positions_t1,
-                                                                         triangle_indices,
-                                                                         toi.data().get());
-    CUDA_CHECK(cudaGetLastError());
+
+    if (candidates.vertex_triangle.count > 0) {
+        const auto blocks = block_count(candidates.vertex_triangle.count, block_size);
+        vertex_triangle_ccd_kernel<<<blocks, block_size, 0, candidates.vertex_triangle.stream>>>(
+            candidates.vertex_triangle.pairs,
+            candidates.vertex_triangle.count,
+            cloth_positions_t0,
+            cloth_positions_t1,
+            body_positions_t0,
+            body_positions_t1,
+            triangle_indices,
+            toi.data().get(),
+            is_body_fixed);
+        CUDA_CHECK(cudaGetLastError());
+    }
+
+    if (candidates.edge_edge.count > 0) {
+        const auto blocks = block_count(candidates.edge_edge.count, block_size);
+        edge_edge_ccd_kernel<<<blocks, block_size, 0, candidates.edge_edge.stream>>>(candidates.edge_edge.pairs,
+                                                                                     candidates.edge_edge.count,
+                                                                                     cloth_positions_t0,
+                                                                                     cloth_positions_t1,
+                                                                                     body_positions_t0,
+                                                                                     body_positions_t1,
+                                                                                     cloth_edges,
+                                                                                     body_edges,
+                                                                                     toi.data().get(),
+                                                                                     is_body_fixed);
+        CUDA_CHECK(cudaGetLastError());
+    }
 
     return read_gpu_scalar(toi.data().get());
 }
