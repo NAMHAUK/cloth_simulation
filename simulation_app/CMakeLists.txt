@@ -26,6 +26,7 @@ add_executable(simulation_app
     cuda/collision/CollisionCandidates.h
     cuda/collision/CollisionDetection.cu
     cuda/collision/CollisionDetection.h
+    cuda/collision/TOI.cuh
     cuda/constraints/AttachmentConstraints.cu
     cuda/constraints/AttachmentConstraints.h
     cuda/constraints/BendingConstraints.cu
